@@ -3,14 +3,17 @@ import { getFirebaseApp } from "./config";
 import {
   browserLocalPersistence,
   browserPopupRedirectResolver,
+  browserSessionPersistence,
   getAuth,
   getRedirectResult,
   inMemoryPersistence,
   indexedDBLocalPersistence,
   initializeAuth,
+  setPersistence,
   type Auth,
   type UserCredential,
 } from "firebase/auth";
+import { getKeepSignedIn } from "./keepSignedIn";
 
 let cachedAuth: Auth | null = null;
 
@@ -47,6 +50,26 @@ export function getFirebaseAuth(): Auth | null {
   const app = getFirebaseApp();
   if (!app) return null;
   return cachedAuth;
+}
+
+/**
+ * Aplica persistência antes do login.
+ * Manter conectado → IndexedDB/localStorage (sobrevive a fechar o app).
+ * Caso contrário → só nesta aba/sessão do browser.
+ */
+export async function applyAuthPersistence(
+  auth: Auth,
+  keepSignedIn: boolean = getKeepSignedIn(),
+): Promise<void> {
+  if (keepSignedIn) {
+    try {
+      await setPersistence(auth, indexedDBLocalPersistence);
+    } catch {
+      await setPersistence(auth, browserLocalPersistence);
+    }
+    return;
+  }
+  await setPersistence(auth, browserSessionPersistence);
 }
 
 export function resolveGoogleRedirectOnce(auth: Auth): Promise<UserCredential | null> {

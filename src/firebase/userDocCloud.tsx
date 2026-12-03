@@ -50,12 +50,16 @@ import {
 } from "../vaquinhas/storage";
 import type { VaquinhasPersisted } from "../vaquinhas/types";
 import {
-  applyShoppingListPrefsFromCloud,
-  loadShoppingListPrefsForCloud,
-  reviveShoppingListPrefsFromUnknown,
-  SHOPPING_LIST_PREFS_SYNC_EVENT,
-  type ShoppingListPrefsCloud,
-} from "../shoppingList/syncPrefs";
+  clearShoppingListMemory,
+  clearShoppingListPending,
+  isShoppingListDirty,
+  loadShoppingList,
+  markShoppingListDirty,
+  reviveShoppingListFromUnknown,
+  saveShoppingList,
+  SHOPPING_LIST_SYNC_EVENT,
+} from "../shoppingList/storage";
+import type { ShoppingListPersisted } from "../shoppingList/types";
 import { useAuth } from "./AuthProvider";
 import { getFirebaseApp } from "./config";
 import { AGENDA_CLOUD_SYNC_EVENT, FINANCES_CLOUD_WIPE_EVENT } from "./cloudEvents";
@@ -73,7 +77,8 @@ type UserDocCloudApi = {
   scheduleTasksPush: (data: TasksData) => void;
   scheduleVaquinhasPush: (data: VaquinhasPersisted) => void;
   pushVaquinhasImmediate: (data: VaquinhasPersisted) => void;
-  scheduleShoppingListPrefsPush: (data: ShoppingListPrefsCloud) => void;
+  scheduleShoppingListPush: (data: ShoppingListPersisted) => void;
+  pushShoppingListImmediate: (data: ShoppingListPersisted) => void;
   /** Substitui o documento Firestore por estado vazio (apaga de verdade na nuvem). */
   wipeAllUserData: () => Promise<void>;
 };
@@ -87,7 +92,8 @@ const noopApi: UserDocCloudApi = {
   scheduleTasksPush: () => {},
   scheduleVaquinhasPush: () => {},
   pushVaquinhasImmediate: () => {},
-  scheduleShoppingListPrefsPush: () => {},
+  scheduleShoppingListPush: () => {},
+  pushShoppingListImmediate: () => {},
   wipeAllUserData: async () => {},
 };
 
@@ -154,7 +160,7 @@ export function UserDocCloudProvider({ children }: { children: ReactNode }) {
   const pendingUsersRef = useRef<UserRecord[] | null>(null);
   const pendingTasksRef = useRef<TasksData | null>(null);
   const pendingVaquinhasRef = useRef<VaquinhasPersisted | null>(null);
-  const pendingShoppingRef = useRef<ShoppingListPrefsCloud | null>(null);
+  const pendingShoppingRef = useRef<ShoppingListPersisted | null>(null);
 
   useEffect(() => {
     lastAgendaMsRef.current = 0;
@@ -291,20 +297,54 @@ export function UserDocCloudProvider({ children }: { children: ReactNode }) {
           }
         }
 
-        if (data.shoppingListPrefs != null && typeof data.shoppingListPrefs === "object") {
-          const t = firestoreTimestampMs(data.shoppingListPrefsUpdatedAt);
-          const prefs = reviveShoppingListPrefsFromUnknown(data.shoppingListPrefs);
-          const json = JSON.stringify(prefs);
-          applyRemoteField({
-            snap,
-            timeMs: t,
-            lastMsRef: lastShoppingMsRef,
-            lastJsonRef: lastShoppingJsonRef,
-            nextJson: json,
-            onApply: () => {
-              applyShoppingListPrefsFromCloud(prefs);
-            },
-          });
+        if (data.shoppingList != null && typeof data.shoppingList === "object") {
+          if (!isShoppingListDirty()) {
+            const t = firestoreTimestampMs(data.shoppingListUpdatedAt);
+            const shoppingList = reviveShoppingListFromUnknown(data.shoppingList);
+            const json = JSON.stringify(shoppingList);
+            applyRemoteField({
+              snap,
+              timeMs: t,
+              lastMsRef: lastShoppingMsRef,
+              lastJsonRef: lastShoppingJsonRef,
+              nextJson: json,
+              onApply: () => {
+                saveShoppingList(shoppingList, { fromCloud: true });
+              },
+            });
+          } else {
+            const localOrPending = loadShoppingList();
+            if (localOrPending.items.length > 0) {
+              pendingShoppingRef.current = localOrPending;
+              void setDoc(
+                ref,
+                { shoppingList: localOrPending, shoppingListUpdatedAt: serverTimestamp() },
+                { merge: true },
+              )
+                .then(() => {
+                  markShoppingListDirty(false);
+                  clearShoppingListPending();
+                  lastShoppingJsonRef.current = JSON.stringify(localOrPending);
+                })
+                .catch((err) => console.error("[UserDoc shoppingList pending]", err));
+            }
+          }
+        } else if (!isShoppingListDirty()) {
+          const localOrPending = loadShoppingList();
+          if (localOrPending.items.length > 0) {
+            pendingShoppingRef.current = localOrPending;
+            void setDoc(
+              ref,
+              { shoppingList: localOrPending, shoppingListUpdatedAt: serverTimestamp() },
+              { merge: true },
+            )
+              .then(() => {
+                markShoppingListDirty(false);
+                clearShoppingListPending();
+                lastShoppingJsonRef.current = JSON.stringify(localOrPending);
+              })
+              .catch((err) => console.error("[UserDoc shoppingList pending]", err));
+          }
         }
       },
       (err) => console.error("[UserDoc cloud extras]", err),
@@ -422,11 +462,13 @@ export function UserDocCloudProvider({ children }: { children: ReactNode }) {
     if (!app) return;
     const db = getFirestore(app);
     const ref = doc(db, "userFinances", fbUser.uid);
-    void setDoc(
-      ref,
-      { shoppingListPrefs: data, shoppingListPrefsUpdatedAt: serverTimestamp() },
-      { merge: true },
-    );
+    void setDoc(ref, { shoppingList: data, shoppingListUpdatedAt: serverTimestamp() }, { merge: true })
+      .then(() => {
+        markShoppingListDirty(false);
+        clearShoppingListPending();
+        saveShoppingList(data, { silent: true, fromCloud: true });
+      })
+      .catch((err) => console.error("[UserDoc shoppingList push]", err));
   }, [fbConfigured, authReady, fbUser]);
 
   const scheduleAgendaPush = useCallback(
@@ -512,27 +554,27 @@ export function UserDocCloudProvider({ children }: { children: ReactNode }) {
     [fbConfigured, authReady, fbUser, flushVaquinhas],
   );
 
-  const scheduleShoppingListPrefsPush = useCallback(
-    (data: ShoppingListPrefsCloud) => {
+  const scheduleShoppingListPush = useCallback(
+    (data: ShoppingListPersisted) => {
       if (!fbConfigured || !authReady || !fbUser) return;
       pendingShoppingRef.current = data;
       if (shoppingPushTimer.current) window.clearTimeout(shoppingPushTimer.current);
       shoppingPushTimer.current = window.setTimeout(() => {
         shoppingPushTimer.current = null;
         flushShopping();
-      }, 450);
+      }, 120);
     },
     [fbConfigured, authReady, fbUser, flushShopping],
   );
 
-  useEffect(() => {
-    if (!fbConfigured || !authReady || !fbUser) return;
-    const onPrefs = () => {
-      scheduleShoppingListPrefsPush(loadShoppingListPrefsForCloud());
-    };
-    window.addEventListener(SHOPPING_LIST_PREFS_SYNC_EVENT, onPrefs);
-    return () => window.removeEventListener(SHOPPING_LIST_PREFS_SYNC_EVENT, onPrefs);
-  }, [fbConfigured, authReady, fbUser, scheduleShoppingListPrefsPush]);
+  const pushShoppingListImmediate = useCallback(
+    (data: ShoppingListPersisted) => {
+      if (!fbConfigured || !authReady || !fbUser) return;
+      pendingShoppingRef.current = data;
+      flushShopping();
+    },
+    [fbConfigured, authReady, fbUser, flushShopping],
+  );
 
   const wipeAllUserData = useCallback(async () => {
     if (!fbConfigured || !authReady || !fbUser) {
@@ -578,11 +620,7 @@ export function UserDocCloudProvider({ children }: { children: ReactNode }) {
     const emptyUsers: UserRecord[] = [{ name: USERS_ALL_OPTION }];
     const emptyTasks = reviveTasksFromUnknown(null);
     const emptyVaquinhas = reviveVaquinhasFromUnknown(null);
-    const emptyShopping: ShoppingListPrefsCloud = {
-      ativo: false,
-      roomHash: null,
-      accountEmail: null,
-    };
+    const emptyShopping = reviveShoppingListFromUnknown(null);
     const wipeSeq = Date.now();
 
     const db = getFirestore(app);
@@ -605,23 +643,26 @@ export function UserDocCloudProvider({ children }: { children: ReactNode }) {
       tasksUpdatedAt: serverTimestamp(),
       vaquinhas: emptyVaquinhas,
       vaquinhasUpdatedAt: serverTimestamp(),
-      shoppingListPrefs: emptyShopping,
-      shoppingListPrefsUpdatedAt: serverTimestamp(),
+      shoppingList: emptyShopping,
+      shoppingListUpdatedAt: serverTimestamp(),
     });
 
     clearPendingCloudPayload(fbUser.uid);
     clearVaquinhasPending();
     markVaquinhasDirty(false);
+    clearShoppingListPending();
+    markShoppingListDirty(false);
 
     clearAgendaMemory();
     clearTasksMemory();
     clearVaquinhasMemory();
+    clearShoppingListMemory();
     saveAgenda(emptyAgenda);
     saveDashboardTabs(emptyTabs);
     saveUserRecords(emptyUsers);
     saveTasks(emptyTasks);
     saveVaquinhas(emptyVaquinhas, { fromCloud: true });
-    applyShoppingListPrefsFromCloud(emptyShopping);
+    saveShoppingList(emptyShopping, { fromCloud: true });
 
     lastAgendaJsonRef.current = JSON.stringify(emptyAgenda);
     lastTabsJsonRef.current = JSON.stringify(emptyTabs);
@@ -641,7 +682,7 @@ export function UserDocCloudProvider({ children }: { children: ReactNode }) {
     notifyUsersSync();
     window.dispatchEvent(new Event(TASKS_SYNC_EVENT));
     window.dispatchEvent(new Event(VAQUINHAS_SYNC_EVENT));
-    window.dispatchEvent(new Event(SHOPPING_LIST_PREFS_SYNC_EVENT));
+    window.dispatchEvent(new Event(SHOPPING_LIST_SYNC_EVENT));
     window.dispatchEvent(
       new CustomEvent(FINANCES_CLOUD_WIPE_EVENT, { detail: { writeSeq: wipeSeq } }),
     );
@@ -671,7 +712,8 @@ export function UserDocCloudProvider({ children }: { children: ReactNode }) {
             scheduleTasksPush,
             scheduleVaquinhasPush,
             pushVaquinhasImmediate,
-            scheduleShoppingListPrefsPush,
+            scheduleShoppingListPush,
+            pushShoppingListImmediate,
             wipeAllUserData,
           }
         : noopApi,
@@ -686,7 +728,8 @@ export function UserDocCloudProvider({ children }: { children: ReactNode }) {
       scheduleTasksPush,
       scheduleVaquinhasPush,
       pushVaquinhasImmediate,
-      scheduleShoppingListPrefsPush,
+      scheduleShoppingListPush,
+      pushShoppingListImmediate,
       wipeAllUserData,
     ],
   );

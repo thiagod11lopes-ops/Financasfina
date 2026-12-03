@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { BottomNav, type BottomTabId, type TabId } from "./components/BottomNav";
 import { AppTopBar } from "./components/AppTopBar";
 import { Dashboard } from "./components/Dashboard";
@@ -11,10 +11,11 @@ import { CloudSyncBadge } from "./components/CloudSyncBadge";
 import { TaskAlarmBanner } from "./components/TaskAlarmBanner";
 import { TasksModal } from "./components/TasksModal";
 import {
-  GoogleLoginPromptModal,
-  useGoogleLoginPrompt,
+  GoogleLoginRequiredScreen,
+  useRequireGoogleLogin,
 } from "./components/GoogleLoginPromptModal";
 import { useFinance } from "./context/FinanceContext";
+import { ShoppingListApp } from "./shoppingList/ShoppingListApp";
 import { VaquinhasApp } from "./vaquinhas/VaquinhasApp";
 
 function toBottomTab(tab: TabId): BottomTabId | null {
@@ -22,16 +23,35 @@ function toBottomTab(tab: TabId): BottomTabId | null {
   return tab;
 }
 
-function isVaquinhasPath(pathname = window.location.pathname): boolean {
+function normalizePath(pathname: string): string {
+  return pathname.replace(/\/$/, "") || "/";
+}
+
+function isVaquinhasPath(pathname: string): boolean {
   const base = (import.meta.env.BASE_URL || "/").replace(/\/$/, "");
-  const path = pathname.replace(/\/$/, "");
+  const path = normalizePath(pathname);
   return path === `${base}/vaquinhas` || path.startsWith(`${base}/vaquinhas/`);
+}
+
+function isComprasPath(pathname: string): boolean {
+  const base = (import.meta.env.BASE_URL || "/").replace(/\/$/, "");
+  const path = normalizePath(pathname);
+  return path === `${base}/compras` || path.startsWith(`${base}/compras/`);
+}
+
+function RequireGoogleLogin({ children }: { children: ReactNode }) {
+  const gate = useRequireGoogleLogin();
+  if (gate.blocked) {
+    return (
+      <GoogleLoginRequiredScreen loading={gate.loading} firebaseMissing={gate.firebaseMissing} />
+    );
+  }
+  return children;
 }
 
 function FinancasShell() {
   const [tab, setTab] = useState<TabId>("home");
   const { refreshFinanceFromCloud } = useFinance();
-  const { open: loginPromptOpen, dismiss: dismissLoginPrompt } = useGoogleLoginPrompt();
 
   useEffect(() => {
     if (tab !== "accounts" && tab !== "futureIncome" && tab !== "patrimony" && tab !== "home" && tab !== "flow") {
@@ -42,7 +62,6 @@ function FinancasShell() {
 
   return (
     <>
-      <GoogleLoginPromptModal open={loginPromptOpen} onDismiss={dismissLoginPrompt} />
       <CloudSyncBadge />
       <TaskAlarmBanner />
       <TasksModal />
@@ -81,6 +100,9 @@ export default function App() {
     return () => window.removeEventListener("popstate", sync);
   }, []);
 
-  if (isVaquinhasPath(pathname)) return <VaquinhasApp />;
-  return <FinancasShell />;
+  let body = <FinancasShell />;
+  if (isVaquinhasPath(pathname)) body = <VaquinhasApp />;
+  else if (isComprasPath(pathname)) body = <ShoppingListApp />;
+
+  return <RequireGoogleLogin>{body}</RequireGoogleLogin>;
 }

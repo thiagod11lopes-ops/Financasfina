@@ -4,6 +4,11 @@ import { stripUndefinedDeep } from "./stripUndefinedDeep";
 
 const PENDING_KEY_PREFIX = "financas-cloud-pending:";
 
+type PendingEnvelope = {
+  savedAt: number;
+  state: AppState;
+};
+
 export function isAppStateEmpty(s: AppState): boolean {
   return (
     s.movements.length === 0 &&
@@ -21,34 +26,115 @@ export function normalizeFinancePayload(state: AppState): AppState {
   return stripUndefinedDeep(reviveAppStateFromUnknown(state));
 }
 
-export function readPendingCloudPayload(uid: string): AppState | null {
+function pendingStorage(): Storage | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** Migra rascunhos antigos de sessionStorage → localStorage (sobrevive a fechar o app). */
+function readPendingRaw(uid: string): string | null {
+  const key = PENDING_KEY_PREFIX + uid;
+  const local = pendingStorage();
+  if (local) {
+    try {
+      const fromLocal = local.getItem(key);
+      if (fromLocal) return fromLocal;
+    } catch {
+      /* ignore */
+    }
+  }
   if (typeof sessionStorage === "undefined") return null;
   try {
-    const raw = sessionStorage.getItem(PENDING_KEY_PREFIX + uid);
+    const fromSession = sessionStorage.getItem(key);
+    if (fromSession && local) {
+      try {
+        local.setItem(key, fromSession);
+        sessionStorage.removeItem(key);
+      } catch {
+        /* ignore */
+      }
+    }
+    return fromSession;
+  } catch {
+    return null;
+  }
+}
+
+function parsePendingEnvelope(raw: string): PendingEnvelope | null {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object") return null;
+
+    const maybe = parsed as { savedAt?: unknown; state?: unknown };
+    // Formato novo: { savedAt, state }
+    if (maybe.state != null && typeof maybe.state === "object") {
+      const state = reviveAppStateFromUnknown(maybe.state);
+      if (isAppStateEmpty(state)) return null;
+      const savedAt =
+        typeof maybe.savedAt === "number" && Number.isFinite(maybe.savedAt)
+          ? maybe.savedAt
+          : Date.now();
+      return { savedAt, state };
+    }
+
+    // Formato antigo: AppState direto
+    const state = reviveAppStateFromUnknown(parsed);
+    if (isAppStateEmpty(state)) return null;
+    return { savedAt: Date.now(), state };
+  } catch {
+    return null;
+  }
+}
+
+export function readPendingCloudPayload(uid: string): AppState | null {
+  const env = readPendingCloudEnvelope(uid);
+  return env?.state ?? null;
+}
+
+export function readPendingCloudEnvelope(uid: string): PendingEnvelope | null {
+  try {
+    const raw = readPendingRaw(uid);
     if (!raw) return null;
-    const parsed = reviveAppStateFromUnknown(JSON.parse(raw));
-    return isAppStateEmpty(parsed) ? null : parsed;
+    return parsePendingEnvelope(raw);
   } catch {
     return null;
   }
 }
 
 export function writePendingCloudPayload(uid: string, state: AppState): void {
-  if (typeof sessionStorage === "undefined") return;
+  const local = pendingStorage();
+  if (!local) return;
   try {
-    const payload = normalizeFinancePayload(state);
-    sessionStorage.setItem(PENDING_KEY_PREFIX + uid, JSON.stringify(payload));
+    const envelope: PendingEnvelope = {
+      savedAt: Date.now(),
+      state: normalizeFinancePayload(state),
+    };
+    local.setItem(PENDING_KEY_PREFIX + uid, JSON.stringify(envelope));
   } catch {
     /* quota / privado */
   }
 }
 
 export function clearPendingCloudPayload(uid: string): void {
-  if (typeof sessionStorage === "undefined") return;
-  try {
-    sessionStorage.removeItem(PENDING_KEY_PREFIX + uid);
-  } catch {
-    /* ignore */
+  const key = PENDING_KEY_PREFIX + uid;
+  const local = pendingStorage();
+  if (local) {
+    try {
+      local.removeItem(key);
+    } catch {
+      /* ignore */
+    }
+  }
+  if (typeof sessionStorage !== "undefined") {
+    try {
+      sessionStorage.removeItem(key);
+    } catch {
+      /* ignore */
+    }
   }
 }
 

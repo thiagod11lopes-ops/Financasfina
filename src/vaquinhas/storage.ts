@@ -120,9 +120,19 @@ export function reviveVaquinhasFromUnknown(parsed: unknown): VaquinhasPersisted 
 }
 
 function readPending(): VaquinhasPersisted | null {
-  if (typeof sessionStorage === "undefined") return null;
   try {
-    const raw = sessionStorage.getItem(PENDING_KEY);
+    let raw = localStorage.getItem(PENDING_KEY);
+    if (!raw) {
+      raw = sessionStorage.getItem(PENDING_KEY);
+      if (raw) {
+        try {
+          localStorage.setItem(PENDING_KEY, raw);
+          sessionStorage.removeItem(PENDING_KEY);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
     if (!raw) return null;
     const parsed = reviveVaquinhasFromUnknown(JSON.parse(raw));
     return parsed.items.length ? parsed : null;
@@ -132,16 +142,19 @@ function readPending(): VaquinhasPersisted | null {
 }
 
 function writePending(p: VaquinhasPersisted): void {
-  if (typeof sessionStorage === "undefined") return;
   try {
-    sessionStorage.setItem(PENDING_KEY, JSON.stringify({ version: 4, items: p.items }));
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ version: 4, items: p.items }));
   } catch {
     /* quota */
   }
 }
 
 export function clearVaquinhasPending(): void {
-  if (typeof sessionStorage === "undefined") return;
+  try {
+    localStorage.removeItem(PENDING_KEY);
+  } catch {
+    /* ignore */
+  }
   try {
     sessionStorage.removeItem(PENDING_KEY);
   } catch {

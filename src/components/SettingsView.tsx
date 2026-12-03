@@ -40,7 +40,16 @@ const DEFAULT_NEW_COLOR = USER_COLOR_PRESETS[0]!;
 
 export function SettingsView({ visible = true }: { visible?: boolean }) {
   const { state, deleteMonthData, resetAllData } = useFinance();
-  const { configured: fbOk, ready: authReady, user: fbUser, signInWithGoogle, signOutUser, lastError } = useAuth();
+  const {
+    configured: fbOk,
+    ready: authReady,
+    user: fbUser,
+    keepSignedIn,
+    setKeepSignedInPreference,
+    signInWithGoogle,
+    signOutUser,
+    lastError,
+  } = useAuth();
   const cloud = useUserDocCloud();
   const [deletePickerOpen, setDeletePickerOpen] = useState(false);
   const [wipeStep, setWipeStep] = useState<0 | 1>(0);
@@ -192,7 +201,7 @@ export function SettingsView({ visible = true }: { visible?: boolean }) {
                   : (fbUser.displayName ?? fbUser.uid)}
               </strong>
               . Finanças, resumo, agenda e
-              utilizadores sincronizam no Firestore; ao sair, guarda-se uma cópia local para usar sem login.
+              utilizadores sincronizam no Firestore. Ao sair, o app volta a exigir login Google.
             </p>
             <p className="settings-muted" style={{ fontSize: "0.85em", wordBreak: "break-all" }}>
               UID: <code className="settings-inline-code">{fbUser.uid}</code>
@@ -202,6 +211,17 @@ export function SettingsView({ visible = true }: { visible?: boolean }) {
               . Nos dois aparelhos estes valores têm de ser iguais; no Console abra{" "}
               <code className="settings-inline-code">userFinances / esse UID</code>.
             </p>
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={keepSignedIn}
+                onChange={(e) => setKeepSignedInPreference(e.target.checked)}
+              />
+              <span>
+                Manter conectado
+                <small>Guarda a sessão Google neste aparelho ao fechar o app.</small>
+              </span>
+            </label>
             <button type="button" className="settings-btn settings-btn--outline" onClick={() => void signOutUser()}>
               Sair da conta Google
             </button>
@@ -212,6 +232,17 @@ export function SettingsView({ visible = true }: { visible?: boolean }) {
               Entre com a mesma conta Google em vários dispositivos para sincronizar finanças, abas do resumo, agenda
               familiar e lista de utilizadores responsáveis (última alteração na nuvem prevalece).
             </p>
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={keepSignedIn}
+                onChange={(e) => setKeepSignedInPreference(e.target.checked)}
+              />
+              <span>
+                Manter conectado
+                <small>Reabre sem pedir login de novo neste aparelho.</small>
+              </span>
+            </label>
             <button
               type="button"
               className="settings-btn settings-btn--primary"

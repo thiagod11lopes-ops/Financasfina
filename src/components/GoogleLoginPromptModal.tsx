@@ -1,25 +1,18 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "../firebase/AuthProvider";
 import { clearGoogleRedirectPending, isGoogleRedirectPending } from "../firebase/loginRedirectState";
 import { PwaSafariLoginLink } from "./PwaSafariLoginLink";
 import { shouldShowPwaSafariLoginHint } from "../utils/pwa";
 
-const DISMISS_KEY = "financas-login-prompt-dismissed";
 const REDIRECT_TIMEOUT_MS = 8_000;
 
-export function useGoogleLoginPrompt(): {
-  open: boolean;
-  dismiss: () => void;
+/** Login Google obrigatório: a app só abre com sessão ativa. */
+export function useRequireGoogleLogin(): {
+  blocked: boolean;
+  loading: boolean;
+  firebaseMissing: boolean;
 } {
   const { configured, ready, authInitializing, user } = useAuth();
-  const [dismissed, setDismissed] = useState(() => {
-    if (typeof window === "undefined") return false;
-    try {
-      return sessionStorage.getItem(DISMISS_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
   const [redirectPending, setRedirectPending] = useState(isGoogleRedirectPending);
 
   useEffect(() => {
@@ -31,46 +24,27 @@ export function useGoogleLoginPrompt(): {
     setRedirectPending(isGoogleRedirectPending());
   }, [user]);
 
-  const dismiss = useCallback(() => {
-    try {
-      sessionStorage.setItem(DISMISS_KEY, "1");
-    } catch {
-      /* */
-    }
-    setDismissed(true);
-  }, []);
+  if (!configured) {
+    return { blocked: true, loading: false, firebaseMissing: true };
+  }
 
-  const open =
-    configured &&
-    ready &&
-    !authInitializing &&
-    !redirectPending &&
-    !user &&
-    !dismissed;
+  const loading = !ready || authInitializing || (redirectPending && !user);
+  const blocked = !user;
 
-  return { open, dismiss };
+  return { blocked, loading, firebaseMissing: false };
 }
 
-export function GoogleLoginPromptModal({
-  open,
-  onDismiss,
+export function GoogleLoginRequiredScreen({
+  loading,
+  firebaseMissing,
 }: {
-  open: boolean;
-  onDismiss: () => void;
+  loading: boolean;
+  firebaseMissing: boolean;
 }) {
-  const { signInWithGoogle, lastError } = useAuth();
+  const { signInWithGoogle, lastError, keepSignedIn, setKeepSignedInPreference } = useAuth();
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const showPwaHint = shouldShowPwaSafariLoginHint();
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onDismiss();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onDismiss]);
 
   useEffect(() => {
     if (!busy) return;
@@ -85,13 +59,11 @@ export function GoogleLoginPromptModal({
   }, [busy]);
 
   useEffect(() => {
-    if (!open) {
+    if (loading) {
       setBusy(false);
       setLocalError(null);
     }
-  }, [open]);
-
-  if (!open) return null;
+  }, [loading]);
 
   async function handleSignIn() {
     setLocalError(null);
@@ -108,56 +80,76 @@ export function GoogleLoginPromptModal({
   const errorText = localError ?? lastError;
 
   return (
-    <div className="modal-backdrop login-prompt-backdrop" role="presentation">
+    <div className="modal-backdrop login-prompt-backdrop login-gate-backdrop" role="presentation">
       <div
         className="modal-panel login-prompt-modal"
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="login-prompt-title"
         aria-describedby="login-prompt-desc"
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-head">
           <div className="modal-head__text">
-            <h2 id="login-prompt-title">Entre com Google</h2>
+            <h2 id="login-prompt-title">Login obrigatório</h2>
             <p id="login-prompt-desc" className="login-prompt-modal__lead">
-              Para guardar os seus dados na nuvem e aceder-lhes em qualquer aparelho, inicie sessão
-              com a sua conta Google.
-              {showPwaHint
+              {firebaseMissing
+                ? "O Firebase não está configurado neste site. Sem login Google não é possível usar o Finanças."
+                : loading
+                  ? "A verificar a sua sessão…"
+                  : "Para usar o Finanças e guardar os dados com segurança na nuvem, entre com a sua conta Google."}
+              {!firebaseMissing && !loading && showPwaHint
                 ? " Abriu pelo ícone no ecrã inicial? Tente entrar abaixo; se não funcionar, use o Safari."
-                : " No telemóvel pode abrir uma janela da Google — isso é normal."}
+                : null}
+              {!firebaseMissing && !loading && !showPwaHint
+                ? " No telemóvel pode abrir uma janela da Google — isso é normal."
+                : null}
             </p>
           </div>
         </div>
 
         <div className="login-prompt-modal__body">
-          <div className="login-prompt-warning" role="note">
-            <p>
-              <strong>Atenção:</strong> sem login, os dados ficam apenas neste navegador. Podem ser{" "}
-              <strong>perdidos</strong> se limpar o histórico, trocar de telemóvel ou reinstalar o
-              browser — e <strong>não poderá aceder-lhes noutro local</strong>.
-            </p>
-          </div>
+          {firebaseMissing ? (
+            <div className="login-prompt-warning" role="note">
+              <p>
+                Configure as variáveis <strong>VITE_FIREBASE_*</strong> e publique o site de novo.
+              </p>
+            </div>
+          ) : (
+            <div className="login-prompt-warning" role="note">
+              <p>
+                <strong>Atenção:</strong> o uso sem conta Google foi desativado. Assim os seus dados
+                ficam sempre ligados à sua conta e sincronizados no Firestore.
+              </p>
+            </div>
+          )}
 
           {errorText ? <p className="login-prompt-modal__error">{errorText}</p> : null}
 
-          <button
-            type="button"
-            className="settings-btn settings-btn--primary"
-            disabled={busy}
-            onClick={() => void handleSignIn()}
-          >
-            {busy ? "A abrir Google…" : "Entrar com Google"}
-          </button>
-          {showPwaHint && errorText ? <PwaSafariLoginLink /> : null}
-          <button
-            type="button"
-            className="settings-btn settings-btn--outline"
-            disabled={busy}
-            onClick={onDismiss}
-          >
-            Continuar sem entrar
-          </button>
+          {!firebaseMissing ? (
+            <>
+              <label className="checkbox-row login-keep-signed-in">
+                <input
+                  type="checkbox"
+                  checked={keepSignedIn}
+                  disabled={busy || loading}
+                  onChange={(e) => setKeepSignedInPreference(e.target.checked)}
+                />
+                <span>
+                  Manter conectado
+                  <small>Reabre o app sem pedir login de novo neste aparelho.</small>
+                </span>
+              </label>
+              <button
+                type="button"
+                className="settings-btn settings-btn--primary"
+                disabled={busy || loading}
+                onClick={() => void handleSignIn()}
+              >
+                {loading ? "A carregar…" : busy ? "A abrir Google…" : "Entrar com Google"}
+              </button>
+              {showPwaHint && errorText ? <PwaSafariLoginLink /> : null}
+            </>
+          ) : null}
         </div>
       </div>
     </div>

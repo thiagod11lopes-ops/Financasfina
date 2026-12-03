@@ -15,14 +15,14 @@ import {
   signOut,
   type User,
 } from "firebase/auth";
-import { getFirebaseAuth, resolveGoogleRedirectOnce } from "./auth";
+import { applyAuthPersistence, getFirebaseAuth, resolveGoogleRedirectOnce } from "./auth";
 import { isFirebaseConfigured } from "./config";
+import { getKeepSignedIn, setKeepSignedIn } from "./keepSignedIn";
 import {
   clearGoogleRedirectPending,
   isGoogleRedirectPending,
   markGoogleRedirectPending,
 } from "./loginRedirectState";
-import { activateShoppingListSyncForUser } from "../shoppingList/syncPrefs";
 import { syncAccountMetaToFirestore } from "./syncAccountMeta";
 import { isInstalledPwa, PWA_IOS_LOGIN_MESSAGE } from "../utils/pwa";
 import { clearLocalAppData, setCloudSessionActive } from "../storage/cloudSession";
@@ -91,6 +91,8 @@ type AuthContextValue = {
   ready: boolean;
   authInitializing: boolean;
   user: User | null;
+  keepSignedIn: boolean;
+  setKeepSignedInPreference: (value: boolean) => void;
   signInWithGoogle: () => Promise<void>;
   signOutUser: () => Promise<void>;
   lastError: string | null;
@@ -104,6 +106,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [authInitializing, setAuthInitializing] = useState(configured);
   const [user, setUser] = useState<User | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
+  const [keepSignedIn, setKeepSignedInState] = useState(() => getKeepSignedIn());
+
+  const setKeepSignedInPreference = useCallback((value: boolean) => {
+    setKeepSignedIn(value);
+    setKeepSignedInState(value);
+    const auth = getFirebaseAuth();
+    if (auth) {
+      void applyAuthPersistence(auth, value).catch((e) =>
+        console.warn("[Firebase] applyAuthPersistence", e),
+      );
+    }
+  }, []);
 
   useEffect(() => {
     if (!configured) {
@@ -122,6 +136,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let redirectChecked = false;
     let sawAuthAfterRedirect = false;
     let cancelled = false;
+    let hadUser = false;
 
     const finishAuthInit = () => {
       if (redirectChecked && sawAuthAfterRedirect) {
@@ -134,6 +149,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     const timeoutId = window.setTimeout(forceFinishAuthInit, AUTH_INIT_TIMEOUT_MS);
+
+    void applyAuthPersistence(auth, getKeepSignedIn()).catch((e) =>
+      console.warn("[Firebase] applyAuthPersistence init", e),
+    );
 
     void resolveGoogleRedirectOnce(auth)
       .then((result) => {
@@ -170,10 +189,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (cancelled) return;
       if (u) {
         setCloudSessionActive(true);
-        clearLocalAppData();
+        hadUser = true;
+        // Não limpar espelhos locais no restore — rascunhos pending precisam sobreviver ao reabrir.
       } else {
         setCloudSessionActive(false);
-        clearLocalAppData();
+        if (hadUser) {
+          clearLocalAppData();
+          hadUser = false;
+        }
       }
       setUser(u);
       setReady(true);
@@ -181,7 +204,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         clearGoogleRedirectPending();
         sawAuthAfterRedirect = true;
         if (u.email) {
-          void activateShoppingListSyncForUser(u.email, u.uid);
           void syncAccountMetaToFirestore(u.uid, u.email).catch((e) =>
             console.warn("[Finanças] syncAccountMeta", e),
           );
@@ -208,8 +230,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     try {
+      const keep = getKeepSignedIn();
+      await applyAuthPersistence(auth, keep);
+
       const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: "select_account" });
+      // Com «manter conectado», reutiliza a conta anterior; senão, pede escolha.
+      if (!keep) {
+        provider.setCustomParameters({ prompt: "select_account" });
+      }
 
       if (shouldUseGoogleRedirect()) {
         markGoogleRedirectPending();
@@ -251,6 +279,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await signOut(auth);
       clearGoogleRedirectPending();
+      clearLocalAppData();
     } catch (e) {
       setLastError(formatAuthError(e));
     }
@@ -262,11 +291,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ready,
       authInitializing,
       user,
+      keepSignedIn,
+      setKeepSignedInPreference,
       signInWithGoogle,
       signOutUser,
       lastError,
     }),
-    [configured, ready, authInitializing, user, signInWithGoogle, signOutUser, lastError],
+    [
+      configured,
+      ready,
+      authInitializing,
+      user,
+      keepSignedIn,
+      setKeepSignedInPreference,
+      signInWithGoogle,
+      signOutUser,
+      lastError,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

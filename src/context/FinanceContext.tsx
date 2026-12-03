@@ -24,9 +24,11 @@ import {
   emptyFinanceState,
   isAppStateEmpty,
   normalizeFinancePayload,
+  readPendingCloudEnvelope,
   readPendingCloudPayload,
   writePendingCloudPayload,
 } from "../finance/cloudPersist";
+import { firestoreTimestampMs } from "../firebase/firestoreTime";
 import { useAuth } from "../firebase/AuthProvider";
 import { getFirebaseApp } from "../firebase/config";
 import { FINANCES_CLOUD_WIPE_EVENT } from "../firebase/cloudEvents";
@@ -380,8 +382,18 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             hydratedUidRef.current = uid;
           }
 
-          const pending = readPendingCloudPayload(uid);
-          if (isAppStateEmpty(stateRef.current) && pending) {
+          const pendingEnv = readPendingCloudEnvelope(uid);
+          const remoteMs = Math.max(
+            firestoreTimestampMs(data.payloadUpdatedAt),
+            firestoreTimestampMs(data.updatedAt),
+          );
+          // Rascunho local mais recente que a nuvem (ex.: app fechado a meio do sync).
+          if (
+            pendingEnv &&
+            (isAppStateEmpty(stateRef.current) || pendingEnv.savedAt >= remoteMs) &&
+            JSON.stringify(pendingEnv.state) !== JSON.stringify(stateRef.current)
+          ) {
+            const pending = pendingEnv.state;
             skipNextFinancePersistRef.current = true;
             dirtyRef.current = true;
             stateRef.current = pending;
@@ -403,6 +415,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
                 dirtyRef.current = false;
               })
               .catch((err) => console.error("[Finanças] reenvio pending", err));
+          } else if (pendingEnv && pendingEnv.savedAt < remoteMs) {
+            clearPendingCloudPayload(uid);
           }
           return;
         }

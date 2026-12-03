@@ -13,4 +13,6 @@ if (!existsSync(indexHtml)) {
 copyFileSync(indexHtml, join(dist, "404.html"));
 mkdirSync(join(dist, "vaquinhas"), { recursive: true });
 copyFileSync(indexHtml, join(dist, "vaquinhas", "index.html"));
-console.log("SPA fallback ready: dist/404.html and dist/vaquinhas/index.html");
+mkdirSync(join(dist, "compras"), { recursive: true });
+copyFileSync(indexHtml, join(dist, "compras", "index.html"));
+console.log("SPA fallback ready: dist/404.html, dist/vaquinhas/index.html, dist/compras/index.html");
