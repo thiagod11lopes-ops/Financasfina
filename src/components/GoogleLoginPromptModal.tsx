@@ -1,12 +1,8 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../firebase/AuthProvider";
-import { clearGoogleRedirectPending, isGoogleRedirectPending } from "../firebase/loginRedirectState";
+import { clearGoogleRedirectPending } from "../firebase/loginRedirectState";
 import { PwaSafariLoginLink } from "./PwaSafariLoginLink";
 import { shouldShowPwaSafariLoginHint } from "../utils/pwa";
-
-const REDIRECT_TIMEOUT_MS = 8_000;
-/** Evita o botão ficar eternamente em «A carregar…» no PWA. */
-const GATE_LOADING_MAX_MS = 10_000;
 
 /** Login Google obrigatório: a app só abre com sessão ativa. */
 export function useRequireGoogleLogin(): {
@@ -15,40 +11,13 @@ export function useRequireGoogleLogin(): {
   firebaseMissing: boolean;
 } {
   const { configured, ready, authInitializing, user } = useAuth();
-  const [redirectPending, setRedirectPending] = useState(isGoogleRedirectPending);
-  const [loadingTimedOut, setLoadingTimedOut] = useState(false);
-
-  useEffect(() => {
-    if (user) {
-      clearGoogleRedirectPending();
-      setRedirectPending(false);
-      setLoadingTimedOut(false);
-      return;
-    }
-    setRedirectPending(isGoogleRedirectPending());
-  }, [user]);
-
-  useEffect(() => {
-    if (user) return;
-    const rawLoading = !ready || authInitializing || (redirectPending && !user);
-    if (!rawLoading) {
-      setLoadingTimedOut(false);
-      return;
-    }
-    const id = window.setTimeout(() => {
-      clearGoogleRedirectPending();
-      setRedirectPending(false);
-      setLoadingTimedOut(true);
-    }, GATE_LOADING_MAX_MS);
-    return () => window.clearTimeout(id);
-  }, [ready, authInitializing, redirectPending, user]);
 
   if (!configured) {
     return { blocked: true, loading: false, firebaseMissing: true };
   }
 
-  const rawLoading = !ready || authInitializing || (redirectPending && !user);
-  const loading = rawLoading && !loadingTimedOut;
+  // Só «verificar sessão» no arranque — nunca depois de um clique em Entrar.
+  const loading = (!ready || authInitializing) && !user;
   const blocked = !user;
 
   return { blocked, loading, firebaseMissing: false };
@@ -61,29 +30,17 @@ export function GoogleLoginRequiredScreen({
   loading: boolean;
   firebaseMissing: boolean;
 }) {
-  const { signInWithGoogle, lastError, keepSignedIn, setKeepSignedInPreference } = useAuth();
+  const { signInWithGoogle, lastError, keepSignedIn, setKeepSignedInPreference, user } = useAuth();
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const showPwaHint = shouldShowPwaSafariLoginHint();
 
   useEffect(() => {
-    if (!busy) return;
-    const id = window.setTimeout(() => {
-      setBusy(false);
-      clearGoogleRedirectPending();
-      setLocalError(
-        "O login com a Google não abriu. Se abriu pelo ícone do telemóvel, copie o endereço e use o Safari. Caso contrário, tente de novo.",
-      );
-    }, REDIRECT_TIMEOUT_MS);
-    return () => window.clearTimeout(id);
-  }, [busy]);
-
-  useEffect(() => {
-    if (loading) {
+    if (user) {
       setBusy(false);
       setLocalError(null);
     }
-  }, [loading]);
+  }, [user]);
 
   async function handleSignIn() {
     setLocalError(null);
@@ -92,6 +49,7 @@ export function GoogleLoginRequiredScreen({
       await signInWithGoogle();
     } catch {
       clearGoogleRedirectPending();
+      setLocalError("Não foi possível concluir o login. Tente de novo.");
     } finally {
       setBusy(false);
     }
@@ -126,7 +84,7 @@ export function GoogleLoginRequiredScreen({
                 ? " Abriu pelo ícone no ecrã inicial? Tente entrar abaixo; se não funcionar, use o Safari."
                 : null}
               {!firebaseMissing && !loading && !showPwaHint
-                ? " No telemóvel pode abrir uma janela da Google — isso é normal."
+                ? " Vai abrir uma janela da Google — escolha a conta e aguarde voltar ao app."
                 : null}
             </p>
           </div>
@@ -156,7 +114,7 @@ export function GoogleLoginRequiredScreen({
                 <input
                   type="checkbox"
                   checked={keepSignedIn}
-                  disabled={busy}
+                  disabled={busy || loading}
                   onChange={(e) => setKeepSignedInPreference(e.target.checked)}
                 />
                 <span>
@@ -174,11 +132,11 @@ export function GoogleLoginRequiredScreen({
               </button>
               {!loading ? (
                 <p className="login-prompt-modal__hint">
-                  Com <strong>Manter conectado</strong> marcado, depois do primeiro login o indicador{" "}
+                  Depois de entrar, o indicador{" "}
                   <span className="login-prompt-modal__nuvem">Nuvem</span> fica verde no topo.
                 </p>
               ) : null}
-              {showPwaHint && errorText ? <PwaSafariLoginLink /> : null}
+              {showPwaHint ? <PwaSafariLoginLink /> : null}
             </>
           ) : null}
         </div>

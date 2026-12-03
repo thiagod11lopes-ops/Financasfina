@@ -11,7 +11,6 @@ import {
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
-  signInWithRedirect,
   signOut,
   type User,
 } from "firebase/auth";
@@ -21,13 +20,12 @@ import { getKeepSignedIn, setKeepSignedIn } from "./keepSignedIn";
 import {
   clearGoogleRedirectPending,
   isGoogleRedirectPending,
-  markGoogleRedirectPending,
 } from "./loginRedirectState";
 import { syncAccountMetaToFirestore } from "./syncAccountMeta";
 import { isInstalledPwa, PWA_IOS_LOGIN_MESSAGE } from "../utils/pwa";
 import { clearLocalAppData, setCloudSessionActive } from "../storage/cloudSession";
 
-const AUTH_INIT_TIMEOUT_MS = 12_000;
+const AUTH_INIT_TIMEOUT_MS = 8_000;
 
 function isIOSDevice(): boolean {
   if (typeof navigator === "undefined") return false;
@@ -40,51 +38,38 @@ function isSafariBrowser(): boolean {
   return /Safari/i.test(ua) && !/Chrome|Chromium|CriOS|FxiOS|EdgiOS|Edg|OPR/i.test(ua);
 }
 
-function isAndroidDevice(): boolean {
-  if (typeof navigator === "undefined") return false;
-  return /Android/i.test(navigator.userAgent);
-}
-
-/**
- * Redirect direto quebra no Safari 16.1+ e no GitHub Pages (cookies de terceiros).
- * O popup com browserPopupRedirectResolver funciona nesses browsers.
- * Mantemos redirect só no Android, onde o popup costuma falhar.
- */
-function shouldUseGoogleRedirect(): boolean {
-  return isAndroidDevice();
-}
-
-function isPopupAuthError(code: string): boolean {
-  return (
-    code === "auth/popup-blocked-by-browser" ||
-    code === "auth/cancelled-popup-request" ||
-    code === "auth/popup-closed-by-user"
-  );
+function authErrorCode(e: unknown): string {
+  if (typeof e === "object" && e !== null && "code" in e) {
+    return String((e as { code: string }).code);
+  }
+  return "";
 }
 
 function formatAuthError(e: unknown): string {
-  const code =
-    typeof e === "object" && e !== null && "code" in e ? String((e as { code: string }).code) : "";
+  const code = authErrorCode(e);
   if (code === "auth/cancelled-popup-request") {
-    return "O login foi interrompido. Tente de novo; no iPhone o Safari abre a página da Google e volta ao app.";
+    return "O login foi interrompido. Toque outra vez em «Entrar com Google».";
   }
   if (code === "auth/popup-blocked-by-browser") {
-    return "O browser bloqueou a janela de login. Permita pop-ups ou tente no Safari/Chrome do telemóvel.";
+    return "O browser bloqueou a janela de login. Permita pop-ups para este site e tente de novo.";
   }
   if (code === "auth/popup-closed-by-user") {
-    return "O login foi cancelado antes de concluir. Tente de novo.";
+    return "A janela da Google fechou antes de concluir. Toque outra vez em «Entrar com Google» e aguarde até voltar ao app.";
   }
   if (code === "auth/unauthorized-domain") {
-    return "Este endereço do site não está autorizado no Firebase. Adicione thiagod11lopes-ops.github.io em Authentication → Domínios autorizados.";
+    return "Este endereço do site não está autorizado no Firebase. Em Authentication → Domínios autorizados, adicione thiagod11lopes-ops.github.io.";
   }
   if (code === "auth/network-request-failed") {
-    return "Sem ligação à internet ou rede bloqueou o login. Verifique a Wi‑Fi e tente de novo.";
+    return "Sem ligação à internet ou a rede bloqueou o login. Verifique a Wi‑Fi e tente de novo.";
+  }
+  if (code === "auth/operation-not-allowed") {
+    return "O login Google não está ativo no Firebase. Em Authentication → Sign-in method, ative Google.";
   }
   return e instanceof Error ? e.message : String(e);
 }
 
-const SAFARI_REDIRECT_HINT =
-  "Não foi possível concluir o login. No iPhone aberto pelo ícone do ecrã, use Safari (copie o endereço em Ajustes). No Safari normal, evite navegação privada e desative «Impedir rastreio entre sites» em Ajustes → Safari.";
+const REDIRECT_FAIL_HINT =
+  "O login por redirecionamento não funciona bem neste site (GitHub Pages). Toque em «Entrar com Google» — abre uma janela da Google e volta ao app.";
 
 type AuthContextValue = {
   configured: boolean;
@@ -99,6 +84,12 @@ type AuthContextValue = {
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+function waitMs(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const configured = useMemo(() => isFirebaseConfigured(), []);
@@ -133,48 +124,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    let redirectChecked = false;
-    let sawAuthAfterRedirect = false;
     let cancelled = false;
-    let hadUser = false;
+    let finished = false;
 
     const finishAuthInit = () => {
-      if (redirectChecked && sawAuthAfterRedirect) {
-        setAuthInitializing(false);
-      }
-    };
-
-    const forceFinishAuthInit = () => {
-      if (cancelled) return;
-      if (!auth.currentUser) clearGoogleRedirectPending();
+      if (cancelled || finished) return;
+      finished = true;
       setAuthInitializing(false);
     };
 
-    const timeoutId = window.setTimeout(forceFinishAuthInit, AUTH_INIT_TIMEOUT_MS);
+    const timeoutId = window.setTimeout(() => {
+      if (!auth.currentUser) clearGoogleRedirectPending();
+      finishAuthInit();
+    }, AUTH_INIT_TIMEOUT_MS);
 
-    // Persistência «manter conectado» só no login / preferência — evita corrida com o restore do IndexedDB.
+    // Persistência «manter conectado» só no login / preferência — evita corrida com o restore.
     if (!getKeepSignedIn()) {
       void applyAuthPersistence(auth, false).catch((e) =>
         console.warn("[Firebase] applyAuthPersistence init", e),
       );
     }
 
+    const wasRedirectPending = isGoogleRedirectPending();
+
     void resolveGoogleRedirectOnce(auth)
       .then((result) => {
         if (cancelled) return;
-        if (isGoogleRedirectPending() && !result?.user) {
+        if (result?.user) {
           clearGoogleRedirectPending();
-          if (isSafariBrowser() || isIOSDevice()) {
-            setLastError(SAFARI_REDIRECT_HINT);
-          }
+          return;
+        }
+        if (wasRedirectPending) {
+          clearGoogleRedirectPending();
+          setLastError(REDIRECT_FAIL_HINT);
         }
       })
       .catch((e: unknown) => {
         if (cancelled) return;
-        const code =
-          typeof e === "object" && e !== null && "code" in e
-            ? String((e as { code: string }).code)
-            : "";
+        const code = authErrorCode(e);
         if (code !== "auth/no-auth-event") {
           setLastError(formatAuthError(e));
           console.warn("[Firebase auth redirect]", e);
@@ -182,43 +169,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         clearGoogleRedirectPending();
       })
       .finally(() => {
-        if (cancelled) return;
-        redirectChecked = true;
-        // Redirect antigo/expirado não deve manter a UI presa em «A carregar…».
-        if (!isGoogleRedirectPending()) {
-          clearGoogleRedirectPending();
-          sawAuthAfterRedirect = true;
-        }
-        finishAuthInit();
+        if (!cancelled) finishAuthInit();
       });
 
     const unsub = onAuthStateChanged(auth, (u) => {
       if (cancelled) return;
       if (u) {
         setCloudSessionActive(true);
-        hadUser = true;
-        // Não limpar espelhos locais no restore — rascunhos pending precisam sobreviver ao reabrir.
+        clearGoogleRedirectPending();
+        setLastError(null);
       } else {
         setCloudSessionActive(false);
-        if (hadUser) {
-          clearLocalAppData();
-          hadUser = false;
-        }
       }
       setUser(u);
       setReady(true);
       if (u) {
-        clearGoogleRedirectPending();
-        sawAuthAfterRedirect = true;
+        finishAuthInit();
         if (u.email) {
           void syncAccountMetaToFirestore(u.uid, u.email).catch((e) =>
             console.warn("[Finanças] syncAccountMeta", e),
           );
         }
-      } else if (redirectChecked) {
-        sawAuthAfterRedirect = true;
       }
-      finishAuthInit();
     });
 
     return () => {
@@ -241,36 +213,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await applyAuthPersistence(auth, keep);
 
       const provider = new GoogleAuthProvider();
-      // Com «manter conectado», reutiliza a conta anterior; senão, pede escolha.
       if (!keep) {
         provider.setCustomParameters({ prompt: "select_account" });
       }
 
-      if (shouldUseGoogleRedirect()) {
-        markGoogleRedirectPending();
-        await signInWithRedirect(auth, provider);
-        return;
-      }
-
+      /**
+       * Sempre popup (com browserPopupRedirectResolver).
+       * signInWithRedirect falha de forma silenciosa no GitHub Pages / Chrome atual
+       * (getRedirectResult volta null → loop «verificar sessão» → login).
+       */
       try {
-        await signInWithPopup(auth, provider);
+        const cred = await signInWithPopup(auth, provider);
         clearGoogleRedirectPending();
+        if (cred.user) {
+          setUser(cred.user);
+          setCloudSessionActive(true);
+          setLastError(null);
+        }
       } catch (popupErr: unknown) {
-        const code =
-          typeof popupErr === "object" && popupErr !== null && "code" in popupErr
-            ? String((popupErr as { code: string }).code)
-            : "";
-        if (isPopupAuthError(code) && !isSafariBrowser() && !isIOSDevice()) {
-          markGoogleRedirectPending();
-          await signInWithRedirect(auth, provider);
+        // Chrome Android por vezes fecha o popup após sucesso e ainda assim lança erro.
+        await waitMs(900);
+        if (auth.currentUser) {
+          clearGoogleRedirectPending();
+          setUser(auth.currentUser);
+          setCloudSessionActive(true);
+          setLastError(null);
           return;
         }
+
         clearGoogleRedirectPending();
-        if ((isIOSDevice() && isInstalledPwa()) || (isSafariBrowser() && isPopupAuthError(code))) {
+        const code = authErrorCode(popupErr);
+        if ((isIOSDevice() && isInstalledPwa()) || (isSafariBrowser() && code.startsWith("auth/popup"))) {
           setLastError(PWA_IOS_LOGIN_MESSAGE);
           return;
         }
-        throw popupErr;
+        setLastError(formatAuthError(popupErr));
       }
     } catch (e) {
       clearGoogleRedirectPending();
@@ -287,6 +264,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await signOut(auth);
       clearGoogleRedirectPending();
       clearLocalAppData();
+      setCloudSessionActive(false);
+      setUser(null);
     } catch (e) {
       setLastError(formatAuthError(e));
     }
