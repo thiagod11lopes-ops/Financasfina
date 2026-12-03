@@ -8,17 +8,20 @@ on:
 
 jobs:
   build:
+    name: Verificar build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Obter código
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
 
-      - name: Install dependencies
+      - name: Instalar dependências
         run: npm ci
 
-      - name: Typecheck and production build
+      - name: Verificar TypeScript e build de produção
         run: npm run build

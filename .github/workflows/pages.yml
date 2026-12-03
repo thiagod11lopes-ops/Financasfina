@@ -1,7 +1,7 @@
 # GitHub Pages: em Settings → Pages → "Build and deployment" → Source: GitHub Actions.
 # Sem isso, o job de deploy falha.
 
-name: Deploy GitHub Pages
+name: Publicar GitHub Pages
 
 on:
   push:
@@ -19,18 +19,22 @@ concurrency:
 
 jobs:
   build:
+    name: Compilar site
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Obter código
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
 
-      - run: npm ci
+      - name: Instalar dependências
+        run: npm ci
 
-      - name: Build
+      - name: Gerar build de produção
         run: npm run build
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
@@ -41,11 +45,13 @@ jobs:
           VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
           VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
 
-      - uses: actions/upload-pages-artifact@v3
+      - name: Enviar artefacto Pages
+        uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
   deploy:
+    name: Publicar Pages
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -56,4 +62,5 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
+        name: Publicar no GitHub Pages
         uses: actions/deploy-pages@v4

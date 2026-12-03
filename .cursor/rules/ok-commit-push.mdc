@@ -5,10 +5,16 @@ alwaysApply: true
 
 # Ok = commit e push
 
-Quando o usuário responder **ok** / **OK**, tratar como pedido explícito para:
+Quando o usuário responder **ok** / **OK** / **Okay**, tratar como pedido explícito para:
 
 1. Criar commit das alterações relevantes do trabalho atual
 2. Fazer push para `origin` (atualizar GitHub Actions / Pages / CI)
+
+## Idioma obrigatório
+
+- Mensagens de commit **sempre em português** (é o que aparece no histórico do GitHub Actions).
+- Preferir frases claras no estilo do repositório, por exemplo: `Corrigir…`, `Adicionar…`, `Unificar…`.
+- Nomes/passos dos workflows em `.github/workflows/` também devem permanecer em português.
 
 Seguir o protocolo seguro de commit: `status`/`diff`/`log`, mensagem clara, sem secrets (`.env`), sem `--no-verify`, sem force push em `main`.
 
