@@ -5,6 +5,8 @@ import { PwaSafariLoginLink } from "./PwaSafariLoginLink";
 import { shouldShowPwaSafariLoginHint } from "../utils/pwa";
 
 const REDIRECT_TIMEOUT_MS = 8_000;
+/** Evita o botão ficar eternamente em «A carregar…» no PWA. */
+const GATE_LOADING_MAX_MS = 10_000;
 
 /** Login Google obrigatório: a app só abre com sessão ativa. */
 export function useRequireGoogleLogin(): {
@@ -14,21 +16,39 @@ export function useRequireGoogleLogin(): {
 } {
   const { configured, ready, authInitializing, user } = useAuth();
   const [redirectPending, setRedirectPending] = useState(isGoogleRedirectPending);
+  const [loadingTimedOut, setLoadingTimedOut] = useState(false);
 
   useEffect(() => {
     if (user) {
       clearGoogleRedirectPending();
       setRedirectPending(false);
+      setLoadingTimedOut(false);
       return;
     }
     setRedirectPending(isGoogleRedirectPending());
   }, [user]);
 
+  useEffect(() => {
+    if (user) return;
+    const rawLoading = !ready || authInitializing || (redirectPending && !user);
+    if (!rawLoading) {
+      setLoadingTimedOut(false);
+      return;
+    }
+    const id = window.setTimeout(() => {
+      clearGoogleRedirectPending();
+      setRedirectPending(false);
+      setLoadingTimedOut(true);
+    }, GATE_LOADING_MAX_MS);
+    return () => window.clearTimeout(id);
+  }, [ready, authInitializing, redirectPending, user]);
+
   if (!configured) {
     return { blocked: true, loading: false, firebaseMissing: true };
   }
 
-  const loading = !ready || authInitializing || (redirectPending && !user);
+  const rawLoading = !ready || authInitializing || (redirectPending && !user);
+  const loading = rawLoading && !loadingTimedOut;
   const blocked = !user;
 
   return { blocked, loading, firebaseMissing: false };
@@ -78,6 +98,11 @@ export function GoogleLoginRequiredScreen({
   }
 
   const errorText = localError ?? lastError;
+  const buttonLabel = loading
+    ? "A verificar sessão…"
+    : busy
+      ? "A abrir Google…"
+      : "Entrar com Google";
 
   return (
     <div className="modal-backdrop login-prompt-backdrop login-gate-backdrop" role="presentation">
@@ -95,7 +120,7 @@ export function GoogleLoginRequiredScreen({
               {firebaseMissing
                 ? "O Firebase não está configurado neste site. Sem login Google não é possível usar o Finanças."
                 : loading
-                  ? "A verificar a sua sessão…"
+                  ? "A verificar a sua sessão guardada…"
                   : "Para usar o Finanças e guardar os dados com segurança na nuvem, entre com a sua conta Google."}
               {!firebaseMissing && !loading && showPwaHint
                 ? " Abriu pelo ícone no ecrã inicial? Tente entrar abaixo; se não funcionar, use o Safari."
@@ -131,7 +156,7 @@ export function GoogleLoginRequiredScreen({
                 <input
                   type="checkbox"
                   checked={keepSignedIn}
-                  disabled={busy || loading}
+                  disabled={busy}
                   onChange={(e) => setKeepSignedInPreference(e.target.checked)}
                 />
                 <span>
@@ -145,8 +170,14 @@ export function GoogleLoginRequiredScreen({
                 disabled={busy || loading}
                 onClick={() => void handleSignIn()}
               >
-                {loading ? "A carregar…" : busy ? "A abrir Google…" : "Entrar com Google"}
+                {buttonLabel}
               </button>
+              {!loading ? (
+                <p className="login-prompt-modal__hint">
+                  Com <strong>Manter conectado</strong> marcado, depois do primeiro login o indicador{" "}
+                  <span className="login-prompt-modal__nuvem">Nuvem</span> fica verde no topo.
+                </p>
+              ) : null}
               {showPwaHint && errorText ? <PwaSafariLoginLink /> : null}
             </>
           ) : null}

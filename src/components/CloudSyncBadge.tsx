@@ -35,11 +35,11 @@ export function CloudSyncBadge() {
     return (
       <div
         className="cloud-sync-badge cloud-sync-badge--sync cloud-sync-badge--with-email"
-        title="Dados só no Firebase. Com a mesma conta Google, todos os aparelhos veem a mesma versão na nuvem."
+        title="Online: os dados estão a ser guardados na nuvem com a sua conta Google."
       >
         <div className="cloud-sync-badge__row">
           <span className="cloud-sync-badge__dot" aria-hidden />
-          <span className="cloud-sync-badge__text">Nuvem ativa</span>
+          <span className="cloud-sync-badge__text">Nuvem</span>
         </div>
         {user.email ? (
           <span className="cloud-sync-badge__email" title={user.email}>
@@ -53,10 +53,10 @@ export function CloudSyncBadge() {
   return (
     <div
       className="cloud-sync-badge cloud-sync-badge--invite"
-      title="Firebase pronto. Abra Definições e use Entrar com Google para guardar os dados financeiros na nuvem."
+      title="Entre com Google para guardar os dados na nuvem."
     >
       <span className="cloud-sync-badge__dot" aria-hidden />
-      <span className="cloud-sync-badge__text">Nuvem · entrar</span>
+      <span className="cloud-sync-badge__text">Sem nuvem</span>
     </div>
   );
 }

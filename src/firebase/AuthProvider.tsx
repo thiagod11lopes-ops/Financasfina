@@ -145,14 +145,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     const forceFinishAuthInit = () => {
-      if (!cancelled) setAuthInitializing(false);
+      if (cancelled) return;
+      if (!auth.currentUser) clearGoogleRedirectPending();
+      setAuthInitializing(false);
     };
 
     const timeoutId = window.setTimeout(forceFinishAuthInit, AUTH_INIT_TIMEOUT_MS);
 
-    void applyAuthPersistence(auth, getKeepSignedIn()).catch((e) =>
-      console.warn("[Firebase] applyAuthPersistence init", e),
-    );
+    // Persistência «manter conectado» só no login / preferência — evita corrida com o restore do IndexedDB.
+    if (!getKeepSignedIn()) {
+      void applyAuthPersistence(auth, false).catch((e) =>
+        console.warn("[Firebase] applyAuthPersistence init", e),
+      );
+    }
 
     void resolveGoogleRedirectOnce(auth)
       .then((result) => {
@@ -179,7 +184,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => {
         if (cancelled) return;
         redirectChecked = true;
+        // Redirect antigo/expirado não deve manter a UI presa em «A carregar…».
         if (!isGoogleRedirectPending()) {
+          clearGoogleRedirectPending();
           sawAuthAfterRedirect = true;
         }
         finishAuthInit();
