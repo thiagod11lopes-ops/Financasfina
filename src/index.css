@@ -254,6 +254,21 @@ textarea {
   height: 22px;
 }
 
+.app-top-bar__btn--image {
+  padding: 0;
+  overflow: hidden;
+}
+
+.app-top-bar__btn--image img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  border-radius: 8px;
+  display: block;
+  pointer-events: none;
+  background: #fff;
+}
+
 .app-top-bar__btn:hover {
   color: var(--text);
   border-color: var(--border-strong);
