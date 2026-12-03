@@ -50,7 +50,7 @@ export function AppTopBar({
             : "Lista de compras — entre com Google em Ajustes para sincronizar"
         }
       >
-        <img src={comprasIcon} alt="" width={28} height={28} draggable={false} />
+        <img src={comprasIcon} alt="" width={40} height={40} draggable={false} />
       </button>
       <button
         type="button"
@@ -59,7 +59,7 @@ export function AppTopBar({
         aria-label="Vaquinhas"
         title="Vaquinhas"
       >
-        <img src={vaquinhaIcon} alt="" width={28} height={28} draggable={false} />
+        <img src={vaquinhaIcon} alt="" width={40} height={40} draggable={false} />
       </button>
       <div className="app-top-bar__brand">
         <PageBranding />
