@@ -6,6 +6,10 @@ import { getFirebaseAuth, resolveGoogleRedirectOnce } from "./firebase/auth";
 import { isFirebaseConfigured } from "./firebase/config";
 import { UserDocCloudProvider } from "./firebase/userDocCloud";
 import { TasksProvider } from "./tasks/TasksContext";
+import {
+  bindServiceWorkerMessages,
+  registerFinancasServiceWorker,
+} from "./utils/notifications";
 import App from "./App";
 import "./index.css";
 
@@ -13,6 +17,9 @@ if (isFirebaseConfigured()) {
   const auth = getFirebaseAuth();
   if (auth) void resolveGoogleRedirectOnce(auth);
 }
+
+void registerFinancasServiceWorker();
+bindServiceWorkerMessages();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

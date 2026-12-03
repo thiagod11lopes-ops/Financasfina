@@ -9,18 +9,39 @@ import { PageBranding } from "./PageBranding";
 import { IconCart, IconSettings } from "./Icons";
 import type { TabId } from "./BottomNav";
 
-function IconPiggy(props: SVGProps<SVGSVGElement>) {
+function IconCow(props: SVGProps<SVGSVGElement>) {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden {...props}>
-      <path d="M10.2 8.8L9.1 6.6C8.8 6 9.4 5.4 10 5.7L12.3 6.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-      <ellipse cx="14.2" cy="16.1" rx="7.4" ry="5.9" stroke="currentColor" strokeWidth="1.6" />
-      <ellipse cx="15.2" cy="14.9" rx="2.6" ry="2.2" stroke="currentColor" strokeWidth="1.6" />
-      <circle cx="13.5" cy="14.7" r="0.75" fill="currentColor" />
-      <circle cx="16" cy="14.7" r="0.75" fill="currentColor" />
-      <circle cx="12.3" cy="16.7" r="0.55" fill="currentColor" opacity="0.85" />
-      <circle cx="18.1" cy="16.7" r="0.55" fill="currentColor" opacity="0.85" />
-      <path d="M12.5 18C13 16.9 14.1 16.3 15.3 16.3H16" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-      <path d="M21.2 16.2C22.3 16.5 22.7 17.4 22.2 18.4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <path
+        d="M7.2 8.2C6.1 6.6 5.2 5.4 4.4 5.1C5.6 5.8 6.5 7.1 7.1 8.6"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M16.8 8.2C17.9 6.6 18.8 5.4 19.6 5.1C18.4 5.8 17.5 7.1 16.9 8.6"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M8.2 9.2C8.8 8.2 10.2 7.4 12 7.4C13.8 7.4 15.2 8.2 15.8 9.2C16.6 10.5 16.8 12.2 16.4 14.1C15.9 16.4 14.3 18.2 12 18.2C9.7 18.2 8.1 16.4 7.6 14.1C7.2 12.2 7.4 10.5 8.2 9.2Z"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M9.6 13.2C10.1 14.4 11 15.1 12 15.1C13 15.1 13.9 14.4 14.4 13.2"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+      <circle cx="10.1" cy="11.1" r="0.85" fill="currentColor" />
+      <circle cx="13.9" cy="11.1" r="0.85" fill="currentColor" />
+      <path d="M10.4 19.2V20.4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M13.6 19.2V20.4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
 }
@@ -73,7 +94,7 @@ export function AppTopBar({
         aria-label="Vaquinhas"
         title="Vaquinhas"
       >
-        <IconPiggy />
+        <IconCow />
       </button>
       <div className="app-top-bar__brand">
         <PageBranding />

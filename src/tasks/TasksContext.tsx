@@ -8,6 +8,12 @@ import {
   type ReactNode,
 } from "react";
 import { useUserDocCloud } from "../firebase/userDocCloud";
+import {
+  OPEN_TASKS_EVENT,
+  dismissTaskSystemNotification,
+  notifyTaskAlarms,
+  readNotificationsPrefEnabled,
+} from "../utils/notifications";
 import type { TasksData } from "./types";
 import { loadTasks, newTaskId, saveTasks, TASKS_SYNC_EVENT, todayYMD } from "./persist";
 
@@ -39,6 +45,12 @@ export function TasksProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(TASKS_SYNC_EVENT, sync);
   }, []);
 
+  useEffect(() => {
+    const open = () => setModalOpen(true);
+    window.addEventListener(OPEN_TASKS_EVENT, open);
+    return () => window.removeEventListener(OPEN_TASKS_EVENT, open);
+  }, []);
+
   const update = useCallback(
     (fn: (prev: TasksData) => TasksData) => {
       setData((prev) => {
@@ -57,6 +69,29 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       (t) => t.dueDate === today && !t.completed && !t.alarmDismissed,
     );
   }, [data.tasks]);
+
+  useEffect(() => {
+    if (!readNotificationsPrefEnabled()) return;
+    if (activeAlarms.length === 0) return;
+    void notifyTaskAlarms(
+      activeAlarms.map((t) => ({ id: t.id, title: t.title })),
+      todayYMD(),
+    );
+  }, [activeAlarms]);
+
+  useEffect(() => {
+    if (!readNotificationsPrefEnabled()) return;
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      if (activeAlarms.length === 0) return;
+      void notifyTaskAlarms(
+        activeAlarms.map((t) => ({ id: t.id, title: t.title })),
+        todayYMD(),
+      );
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [activeAlarms]);
 
   const addTask = useCallback((title: string, dueDate?: string) => {
     const trimmed = title.trim();
@@ -78,21 +113,28 @@ export function TasksProvider({ children }: { children: ReactNode }) {
   }, [update]);
 
   const toggleTaskComplete = useCallback((id: string) => {
-    update((prev) => ({
-      ...prev,
-      tasks: prev.tasks.map((t) =>
-        t.id === id
-          ? {
-              ...t,
-              completed: !t.completed,
-              completedAt: !t.completed ? new Date().toISOString() : undefined,
-            }
-          : t,
-      ),
-    }));
+    update((prev) => {
+      const current = prev.tasks.find((t) => t.id === id);
+      if (current && !current.completed) {
+        void dismissTaskSystemNotification(id, todayYMD());
+      }
+      return {
+        ...prev,
+        tasks: prev.tasks.map((t) =>
+          t.id === id
+            ? {
+                ...t,
+                completed: !t.completed,
+                completedAt: !t.completed ? new Date().toISOString() : undefined,
+              }
+            : t,
+        ),
+      };
+    });
   }, [update]);
 
   const deleteTask = useCallback((id: string) => {
+    void dismissTaskSystemNotification(id, todayYMD());
     update((prev) => ({
       ...prev,
       tasks: prev.tasks.filter((t) => t.id !== id),
@@ -100,6 +142,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
   }, [update]);
 
   const dismissTaskAlarm = useCallback((id: string) => {
+    void dismissTaskSystemNotification(id, todayYMD());
     update((prev) => ({
       ...prev,
       tasks: prev.tasks.map((t) => (t.id === id ? { ...t, alarmDismissed: true } : t)),

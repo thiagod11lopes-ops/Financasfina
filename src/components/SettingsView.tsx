@@ -9,6 +9,17 @@ import { useFinance } from "../context/FinanceContext";
 import { useAuth } from "../firebase/AuthProvider";
 import { useUserDocCloud } from "../firebase/userDocCloud";
 import { countMonthEntries, emailDisplayLabel, formatMonthLabelPt, monthKey } from "../utils/format";
+import { loadTasks, todayYMD } from "../tasks/persist";
+import {
+  getNotificationPermission,
+  notificationsHelpText,
+  notificationsSupported,
+  notifyTaskAlarms,
+  readNotificationsPrefEnabled,
+  requestNotificationPermission,
+  writeNotificationsPrefEnabled,
+  type NotificationPermissionState,
+} from "../utils/notifications";
 import { MonthYearPickerModal } from "./MonthYearPickerModal";
 import { PwaSafariLoginLink } from "./PwaSafariLoginLink";
 import { shouldShowPwaSafariLoginHint } from "../utils/pwa";
@@ -36,6 +47,9 @@ export function SettingsView({ visible = true }: { visible?: boolean }) {
   const [userRecords, setUserRecords] = useState<UserRecord[]>(() => loadUserRecords());
   const [newUser, setNewUser] = useState("");
   const [newUserColor, setNewUserColor] = useState<string>(DEFAULT_NEW_COLOR);
+  const [notifPerm, setNotifPerm] = useState<NotificationPermissionState>(() => getNotificationPermission());
+  const [notifEnabled, setNotifEnabled] = useState(() => readNotificationsPrefEnabled());
+  const [notifBusy, setNotifBusy] = useState(false);
 
   const tabsForPicker = useMemo(() => loadDashboardTabs().tabs, [state, deletePickerOpen]);
 
@@ -54,6 +68,38 @@ export function SettingsView({ visible = true }: { visible?: boolean }) {
     setDeletePickerOpen(false);
     setWipeStep(0);
   }, [visible]);
+
+  useEffect(() => {
+    if (!visible) return;
+    setNotifPerm(getNotificationPermission());
+    setNotifEnabled(readNotificationsPrefEnabled());
+  }, [visible]);
+
+  const handleEnableNotifications = useCallback(async () => {
+    setNotifBusy(true);
+    try {
+      const perm = await requestNotificationPermission();
+      setNotifPerm(perm);
+      setNotifEnabled(perm === "granted");
+      if (perm === "granted") {
+        const today = todayYMD();
+        const alarms = loadTasks().tasks.filter(
+          (t) => t.dueDate === today && !t.completed && !t.alarmDismissed,
+        );
+        await notifyTaskAlarms(
+          alarms.map((t) => ({ id: t.id, title: t.title })),
+          today,
+        );
+      }
+    } finally {
+      setNotifBusy(false);
+    }
+  }, []);
+
+  const handleDisableNotifications = useCallback(() => {
+    writeNotificationsPrefEnabled(false);
+    setNotifEnabled(false);
+  }, []);
 
   const handleDeleteMonthConfirm = useCallback(
     (ym: string) => {
@@ -177,6 +223,40 @@ export function SettingsView({ visible = true }: { visible?: boolean }) {
           </div>
         )}
         {lastError ? <p className="settings-firebase-error">{lastError}</p> : null}
+
+        <h3 className="settings-section-title">Notificações</h3>
+        <p className="settings-muted">{notificationsHelpText()}</p>
+        {!notificationsSupported() ? (
+          <p className="settings-muted">Notificações indisponíveis neste aparelho/navegador.</p>
+        ) : notifPerm === "denied" ? (
+          <p className="settings-muted">
+            A permissão foi bloqueada. Ative as notificações nas definições do navegador ou do sistema e volte aqui.
+          </p>
+        ) : notifEnabled && notifPerm === "granted" ? (
+          <div className="settings-firebase-row">
+            <p className="settings-muted">
+              Ativas: tarefas com data de hoje geram notificação do sistema (uma vez por dia).
+            </p>
+            <button
+              type="button"
+              className="settings-btn settings-btn--outline"
+              onClick={handleDisableNotifications}
+            >
+              Desativar notificações
+            </button>
+          </div>
+        ) : (
+          <div className="settings-firebase-row">
+            <button
+              type="button"
+              className="settings-btn settings-btn--primary"
+              disabled={notifBusy}
+              onClick={() => void handleEnableNotifications()}
+            >
+              {notifBusy ? "A pedir permissão…" : "Ativar notificações"}
+            </button>
+          </div>
+        )}
 
         <h3 className="settings-section-title">Usuários responsáveis</h3>
         <p className="settings-muted">

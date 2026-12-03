@@ -1,0 +1,15 @@
+---
+description: Quando o usuário disser ok, fazer commit e push para GitHub Actions
+alwaysApply: true
+---
+
+# Ok = commit e push
+
+Quando o usuário responder **ok** / **OK**, tratar como pedido explícito para:
+
+1. Criar commit das alterações relevantes do trabalho atual
+2. Fazer push para `origin` (atualizar GitHub Actions / Pages / CI)
+
+Seguir o protocolo seguro de commit: `status`/`diff`/`log`, mensagem clara, sem secrets (`.env`), sem `--no-verify`, sem force push em `main`.
+
+Se a pasta ainda não for repositório Git com remoto, ligar ao remoto correto e só então fazer push.
