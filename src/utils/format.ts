@@ -183,7 +183,8 @@ function projectedMonthBalanceShared(state: AppState, ym: string) {
   const balance = computeMonthDashboardBalance(state, ym);
   const variableExpenseInFlow = sumVariableExpenseMovementsForMonth(state, ym);
   const balanceWithoutVariableFlow = balance + variableExpenseInFlow;
-  const pendingFuture = sumPendingFutureIncomesForMonth(state, ym);
+  // Todas as entradas futuras ainda não recebidas (igual ao cartão «A receber»).
+  const pendingFuture = sumAllPendingFutureIncomes(state);
   const fixedPlannedPending = state.fixedAccounts.reduce((a, x) => {
     if (x.inFlow) return a;
     return a + x.monthlyAmount;
@@ -192,7 +193,8 @@ function projectedMonthBalanceShared(state: AppState, ym: string) {
 }
 
 /**
- * Projeção planeada: reserva **100% dos tetos** das contas variáveis.
+ * Projeção planeada: quanto sobraria no fim do mês com 100% dos tetos
+ * e somando todas as entradas futuras pendentes («A receber»).
  * - O saldo do painel inclui todos os lançamentos do fluxo; aqui devolve-se o efeito dos variáveis no fluxo
  *   e subtraem-se os tetos, para não contar variável duas vezes.
  */

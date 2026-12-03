@@ -689,7 +689,7 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
         >
           <span className="dash-overview-hero__projection-label">Projeção planeada</span>
           <strong className="dash-overview-hero__projection-value">{formatBRL(projectedBalance)}</strong>
-          <span className="dash-overview-hero__projection-hint">Fim do mês · 100% tetos</span>
+          <span className="dash-overview-hero__projection-hint">Fim do mês · a receber + 100% tetos</span>
           <span className="dash-overview-hero__projection-chevron" aria-hidden>
             ›
           </span>
