@@ -48,9 +48,9 @@ export const DASHBOARD_METRIC_EXPLAIN: Record<DashboardMetricKey, DashboardMetri
   },
   pendingFuture: {
     title: "A receber",
-    subtitle: "Entradas previstas que ainda não caíram na conta.",
+    subtitle: "Soma de todas as entradas futuras ainda não marcadas como recebidas.",
     editGuide:
-      "Na barra inferior, abra Entradas Futuras. Use Nova entrada futura ou edite e exclua itens na lista.",
+      "Na barra inferior, abra Entradas Futuras. Use Nova entrada futura. Ao receber, marque o item na lista — o valor passa para Entradas do mês.",
     tone: "income",
   },
   fixedPlanned: {

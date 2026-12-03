@@ -159,12 +159,23 @@ export function reviveAppStateFromUnknown(parsed: unknown): AppState {
       supermarket: Array.isArray(root.supermarket) ? root.supermarket : [],
       fuel: Array.isArray(root.fuel) ? root.fuel : [],
       futureIncomes: Array.isArray(root.futureIncomes)
-        ? (root.futureIncomes as FutureIncomeEntry[]).map((e) => ({
-            ...e,
-            received: Boolean(e.received),
-            linkedMovementId:
-              typeof e.linkedMovementId === "string" ? e.linkedMovementId : undefined,
-          }))
+        ? (root.futureIncomes as FutureIncomeEntry[]).map((e) => {
+            const amountRaw = typeof e.amount === "number" ? e.amount : Number(e.amount);
+            const expectedRaw = typeof e.expectedDate === "string" ? e.expectedDate.trim() : "";
+            const expectedDate =
+              expectedRaw && /^\d{4}-\d{2}-\d{2}/.test(expectedRaw)
+                ? expectedRaw.slice(0, 10)
+                : undefined;
+            return {
+              ...e,
+              amount: Number.isFinite(amountRaw) ? amountRaw : 0,
+              title: typeof e.title === "string" ? e.title : "",
+              expectedDate,
+              received: Boolean(e.received),
+              linkedMovementId:
+                typeof e.linkedMovementId === "string" ? e.linkedMovementId : undefined,
+            };
+          })
         : [],
       patrimonyAssets: Array.isArray(root.patrimonyAssets) ? root.patrimonyAssets : [],
     };

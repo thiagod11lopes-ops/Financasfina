@@ -114,7 +114,7 @@ export function DashboardStats({
             label="A receber"
             value={pendingFutureMonthTotal}
             tone="income"
-            hint="Entradas futuras"
+            hint="Pendentes na lista"
             onOpenExplain={onOpenExplain}
           />
         </StatCell>

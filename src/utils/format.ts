@@ -93,6 +93,11 @@ export function isoFirstDayOfMonth(ym: string): string {
   return `${ym}-01`;
 }
 
+function futureIncomeAmount(e: { amount?: unknown }): number {
+  const n = typeof e.amount === "number" ? e.amount : Number(e.amount);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
 /** Soma de entradas futuras **pendentes** (`received` falso) com data prevista no mês `ym`. */
 export function sumPendingFutureIncomesForMonth(state: AppState, ym: string): number {
   if (!/^\d{4}-\d{2}$/.test(ym)) return 0;
@@ -102,7 +107,20 @@ export function sumPendingFutureIncomesForMonth(state: AppState, ym: string): nu
     const d = e.expectedDate?.trim();
     if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
     if (!isInMonth(d, ym)) continue;
-    sum += e.amount;
+    sum += futureIncomeAmount(e);
+  }
+  return sum;
+}
+
+/**
+ * Total ainda a receber: todas as entradas futuras não marcadas como recebidas.
+ * Usado no cartão «A receber» da tela principal (não depende da aba do mês).
+ */
+export function sumAllPendingFutureIncomes(state: AppState): number {
+  let sum = 0;
+  for (const e of state.futureIncomes) {
+    if (e.received) continue;
+    sum += futureIncomeAmount(e);
   }
   return sum;
 }

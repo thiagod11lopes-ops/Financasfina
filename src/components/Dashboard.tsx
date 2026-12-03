@@ -8,7 +8,7 @@ import {
   isInMonth,
   monthKey,
   parseMoney,
-  sumPendingFutureIncomesForMonth,
+  sumAllPendingFutureIncomes,
   sumVariableBudgetLimitsTotal,
   variableSpendTitleForDate,
 } from "../utils/format";
@@ -287,8 +287,8 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
   }, [state, activeKey]);
 
   const pendingFutureMonthTotal = useMemo(
-    () => sumPendingFutureIncomesForMonth(state, activeKey),
-    [state, activeKey],
+    () => sumAllPendingFutureIncomes(state),
+    [state],
   );
 
   const projectedBalance = useMemo(

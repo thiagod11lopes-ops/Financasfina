@@ -16,9 +16,11 @@ export function FutureIncomesView() {
   const [newFormOpen, setNewFormOpen] = useState(false);
   const [amount, setAmount] = useState("");
   const [title, setTitle] = useState("");
-  const [expectedDateBr, setExpectedDateBr] = useState(() =>
-    formatDateBr(new Date().toISOString().slice(0, 10)),
-  );
+  const [expectedDateBr, setExpectedDateBr] = useState(() => {
+    const now = new Date();
+    const iso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    return formatDateBr(iso);
+  });
   const [dateError, setDateError] = useState("");
 
   const sorted = useMemo(() => {
@@ -46,7 +48,11 @@ export function FutureIncomesView() {
       });
       setAmount("");
       setTitle("");
-      setExpectedDateBr(formatDateBr(new Date().toISOString().slice(0, 10)));
+      {
+        const now = new Date();
+        const iso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+        setExpectedDateBr(formatDateBr(iso));
+      }
       setNewFormOpen(false);
     },
     [amount, title, expectedDateBr, addFutureIncome],
