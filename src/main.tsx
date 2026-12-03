@@ -1,4 +1,3 @@
-import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { FinanceProvider } from "./context/FinanceContext";
 import { AuthProvider } from "./firebase/AuthProvider";
@@ -21,16 +20,15 @@ if (isFirebaseConfigured()) {
 void registerFinancasServiceWorker();
 bindServiceWorkerMessages();
 
+// Sem StrictMode: o double-mount quebra o restore/popup do Firebase Auth.
 createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <AuthProvider>
-      <FinanceProvider>
-        <UserDocCloudProvider>
-          <TasksProvider>
-            <App />
-          </TasksProvider>
-        </UserDocCloudProvider>
-      </FinanceProvider>
-    </AuthProvider>
-  </StrictMode>,
+  <AuthProvider>
+    <FinanceProvider>
+      <UserDocCloudProvider>
+        <TasksProvider>
+          <App />
+        </TasksProvider>
+      </UserDocCloudProvider>
+    </FinanceProvider>
+  </AuthProvider>,
 );

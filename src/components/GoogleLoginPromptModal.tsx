@@ -4,6 +4,9 @@ import { clearGoogleRedirectPending } from "../firebase/loginRedirectState";
 import { PwaSafariLoginLink } from "./PwaSafariLoginLink";
 import { shouldShowPwaSafariLoginHint } from "../utils/pwa";
 
+const LOADING_UI_MAX_MS = 3_500;
+const BUSY_MAX_MS = 45_000;
+
 /** Login Google obrigatório: a app só abre com sessão ativa. */
 export function useRequireGoogleLogin(): {
   blocked: boolean;
@@ -11,13 +14,23 @@ export function useRequireGoogleLogin(): {
   firebaseMissing: boolean;
 } {
   const { configured, ready, authInitializing, user } = useAuth();
+  const [loadingCap, setLoadingCap] = useState(false);
+
+  useEffect(() => {
+    if (user || (!authInitializing && ready)) {
+      setLoadingCap(false);
+      return;
+    }
+    const id = window.setTimeout(() => setLoadingCap(true), LOADING_UI_MAX_MS);
+    return () => window.clearTimeout(id);
+  }, [user, authInitializing, ready]);
 
   if (!configured) {
     return { blocked: true, loading: false, firebaseMissing: true };
   }
 
-  // Só «verificar sessão» no arranque — nunca depois de um clique em Entrar.
-  const loading = (!ready || authInitializing) && !user;
+  const rawLoading = (!ready || authInitializing) && !user;
+  const loading = rawLoading && !loadingCap;
   const blocked = !user;
 
   return { blocked, loading, firebaseMissing: false };
@@ -42,6 +55,18 @@ export function GoogleLoginRequiredScreen({
     }
   }, [user]);
 
+  useEffect(() => {
+    if (!busy) return;
+    const id = window.setTimeout(() => {
+      setBusy(false);
+      clearGoogleRedirectPending();
+      setLocalError(
+        "O login demorou demais ou a janela ficou presa. Feche janelas da Google abertas, permita pop-ups e toque outra vez em «Entrar com Google».",
+      );
+    }, BUSY_MAX_MS);
+    return () => window.clearTimeout(id);
+  }, [busy]);
+
   async function handleSignIn() {
     setLocalError(null);
     setBusy(true);
@@ -56,6 +81,7 @@ export function GoogleLoginRequiredScreen({
   }
 
   const errorText = localError ?? lastError;
+  const canClick = !firebaseMissing && !busy && !loading;
   const buttonLabel = loading
     ? "A verificar sessão…"
     : busy
@@ -84,7 +110,7 @@ export function GoogleLoginRequiredScreen({
                 ? " Abriu pelo ícone no ecrã inicial? Tente entrar abaixo; se não funcionar, use o Safari."
                 : null}
               {!firebaseMissing && !loading && !showPwaHint
-                ? " Vai abrir uma janela da Google — escolha a conta e aguarde voltar ao app."
+                ? " Vai abrir uma janela da Google — escolha a conta e aguarde até fechar sozinha."
                 : null}
             </p>
           </div>
@@ -114,7 +140,7 @@ export function GoogleLoginRequiredScreen({
                 <input
                   type="checkbox"
                   checked={keepSignedIn}
-                  disabled={busy || loading}
+                  disabled={busy}
                   onChange={(e) => setKeepSignedInPreference(e.target.checked)}
                 />
                 <span>
@@ -125,15 +151,30 @@ export function GoogleLoginRequiredScreen({
               <button
                 type="button"
                 className="settings-btn settings-btn--primary"
-                disabled={busy || loading}
+                disabled={!canClick}
                 onClick={() => void handleSignIn()}
               >
                 {buttonLabel}
               </button>
+              {busy ? (
+                <button
+                  type="button"
+                  className="settings-btn settings-btn--outline"
+                  onClick={() => {
+                    setBusy(false);
+                    clearGoogleRedirectPending();
+                    setLocalError("Login cancelado. Pode tentar outra vez.");
+                  }}
+                >
+                  Cancelar espera
+                </button>
+              ) : null}
               {!loading ? (
                 <p className="login-prompt-modal__hint">
-                  Depois de entrar, o indicador{" "}
-                  <span className="login-prompt-modal__nuvem">Nuvem</span> fica verde no topo.
+                  Preferência: abra{" "}
+                  <strong>https://thiagod11lopes-ops.github.io/Financasfina/</strong> (não use
+                  127.0.0.1). Depois de entrar, o indicador{" "}
+                  <span className="login-prompt-modal__nuvem">Nuvem</span> fica verde.
                 </p>
               ) : null}
               {showPwaHint ? <PwaSafariLoginLink /> : null}

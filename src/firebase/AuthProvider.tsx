@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -17,15 +18,14 @@ import {
 import { applyAuthPersistence, getFirebaseAuth, resolveGoogleRedirectOnce } from "./auth";
 import { isFirebaseConfigured } from "./config";
 import { getKeepSignedIn, setKeepSignedIn } from "./keepSignedIn";
-import {
-  clearGoogleRedirectPending,
-  isGoogleRedirectPending,
-} from "./loginRedirectState";
+import { clearGoogleRedirectPending, isGoogleRedirectPending } from "./loginRedirectState";
 import { syncAccountMetaToFirestore } from "./syncAccountMeta";
 import { isInstalledPwa, PWA_IOS_LOGIN_MESSAGE } from "../utils/pwa";
 import { clearLocalAppData, setCloudSessionActive } from "../storage/cloudSession";
 
-const AUTH_INIT_TIMEOUT_MS = 8_000;
+const AUTH_INIT_MAX_MS = 4_000;
+const POPUP_USER_POLL_MS = 3_000;
+const PERSISTENCE_MAX_MS = 1_500;
 
 function isIOSDevice(): boolean {
   if (typeof navigator === "undefined") return false;
@@ -57,7 +57,7 @@ function formatAuthError(e: unknown): string {
     return "A janela da Google fechou antes de concluir. Toque outra vez em «Entrar com Google» e aguarde até voltar ao app.";
   }
   if (code === "auth/unauthorized-domain") {
-    return "Este endereço do site não está autorizado no Firebase. Em Authentication → Domínios autorizados, adicione thiagod11lopes-ops.github.io.";
+    return "Este endereço não está autorizado no Firebase. Use https://thiagod11lopes-ops.github.io/Financasfina/ ou adicione localhost (não 127.0.0.1) em Domínios autorizados.";
   }
   if (code === "auth/network-request-failed") {
     return "Sem ligação à internet ou a rede bloqueou o login. Verifique a Wi‑Fi e tente de novo.";
@@ -68,8 +68,26 @@ function formatAuthError(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-const REDIRECT_FAIL_HINT =
-  "O login por redirecionamento não funciona bem neste site (GitHub Pages). Toque em «Entrar com Google» — abre uma janela da Google e volta ao app.";
+function waitMs(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
+}
+
+async function waitForCurrentUser(
+  auth: NonNullable<ReturnType<typeof getFirebaseAuth>>,
+  maxMs: number,
+): Promise<User | null> {
+  if (auth.currentUser) return auth.currentUser;
+  const step = 250;
+  let waited = 0;
+  while (waited < maxMs) {
+    await waitMs(step);
+    waited += step;
+    if (auth.currentUser) return auth.currentUser;
+  }
+  return auth.currentUser;
+}
 
 type AuthContextValue = {
   configured: boolean;
@@ -85,12 +103,6 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function waitMs(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    window.setTimeout(resolve, ms);
-  });
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
   const configured = useMemo(() => isFirebaseConfigured(), []);
   const [ready, setReady] = useState(false);
@@ -98,6 +110,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
   const [keepSignedIn, setKeepSignedInState] = useState(() => getKeepSignedIn());
+  const mountedRef = useRef(true);
+
+  const applyUser = useCallback((u: User | null) => {
+    if (!mountedRef.current) return;
+    if (u) {
+      setCloudSessionActive(true);
+      clearGoogleRedirectPending();
+      setLastError(null);
+      setUser(u);
+      setReady(true);
+      setAuthInitializing(false);
+      if (u.email) {
+        void syncAccountMetaToFirestore(u.uid, u.email).catch((e) =>
+          console.warn("[Finanças] syncAccountMeta", e),
+        );
+      }
+      return;
+    }
+    setCloudSessionActive(false);
+    setUser(null);
+    setReady(true);
+  }, []);
 
   const setKeepSignedInPreference = useCallback((value: boolean) => {
     setKeepSignedIn(value);
@@ -111,94 +145,86 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     if (!configured) {
       setAuthInitializing(false);
       setReady(true);
-      return;
+      return () => {
+        mountedRef.current = false;
+      };
     }
     const auth = getFirebaseAuth();
     if (!auth) {
       setLastError("Não foi possível iniciar a autenticação Firebase.");
       setAuthInitializing(false);
       setReady(true);
-      return;
+      return () => {
+        mountedRef.current = false;
+      };
     }
 
-    let cancelled = false;
-    let finished = false;
-
-    const finishAuthInit = () => {
-      if (cancelled || finished) return;
-      finished = true;
-      setAuthInitializing(false);
-    };
-
-    const timeoutId = window.setTimeout(() => {
-      if (!auth.currentUser) clearGoogleRedirectPending();
-      finishAuthInit();
-    }, AUTH_INIT_TIMEOUT_MS);
-
-    // Persistência «manter conectado» só no login / preferência — evita corrida com o restore.
-    if (!getKeepSignedIn()) {
-      void applyAuthPersistence(auth, false).catch((e) =>
-        console.warn("[Firebase] applyAuthPersistence init", e),
+    if (window.location.hostname === "127.0.0.1") {
+      setLastError(
+        "Abra com http://localhost:5173/ (não 127.0.0.1) ou o site publicado — o Firebase rejeita 127.0.0.1.",
       );
     }
 
-    const wasRedirectPending = isGoogleRedirectPending();
+    let finished = false;
+    const finishInit = () => {
+      if (finished || !mountedRef.current) return;
+      finished = true;
+      setAuthInitializing(false);
+      setReady(true);
+    };
 
-    void resolveGoogleRedirectOnce(auth)
-      .then((result) => {
-        if (cancelled) return;
-        if (result?.user) {
-          clearGoogleRedirectPending();
+    const timeoutId = window.setTimeout(finishInit, AUTH_INIT_MAX_MS);
+
+    void (async () => {
+      try {
+        if (typeof auth.authStateReady === "function") {
+          await Promise.race([auth.authStateReady(), waitMs(AUTH_INIT_MAX_MS)]);
+        }
+        if (auth.currentUser) {
+          applyUser(auth.currentUser);
           return;
         }
-        if (wasRedirectPending) {
-          clearGoogleRedirectPending();
-          setLastError(REDIRECT_FAIL_HINT);
+        if (isGoogleRedirectPending()) {
+          try {
+            const result = await Promise.race([
+              resolveGoogleRedirectOnce(auth),
+              waitMs(2_500).then(() => null),
+            ]);
+            if (result?.user) {
+              applyUser(result.user);
+              return;
+            }
+          } catch (e) {
+            if (authErrorCode(e) !== "auth/no-auth-event") {
+              console.warn("[Firebase auth redirect]", e);
+            }
+          } finally {
+            clearGoogleRedirectPending();
+          }
+        } else {
+          void resolveGoogleRedirectOnce(auth).catch(() => {
+            /* ignore */
+          });
         }
-      })
-      .catch((e: unknown) => {
-        if (cancelled) return;
-        const code = authErrorCode(e);
-        if (code !== "auth/no-auth-event") {
-          setLastError(formatAuthError(e));
-          console.warn("[Firebase auth redirect]", e);
-        }
-        clearGoogleRedirectPending();
-      })
-      .finally(() => {
-        if (!cancelled) finishAuthInit();
-      });
+      } finally {
+        finishInit();
+      }
+    })();
 
     const unsub = onAuthStateChanged(auth, (u) => {
-      if (cancelled) return;
-      if (u) {
-        setCloudSessionActive(true);
-        clearGoogleRedirectPending();
-        setLastError(null);
-      } else {
-        setCloudSessionActive(false);
-      }
-      setUser(u);
-      setReady(true);
-      if (u) {
-        finishAuthInit();
-        if (u.email) {
-          void syncAccountMetaToFirestore(u.uid, u.email).catch((e) =>
-            console.warn("[Finanças] syncAccountMeta", e),
-          );
-        }
-      }
+      applyUser(u);
     });
 
     return () => {
-      cancelled = true;
+      mountedRef.current = false;
       window.clearTimeout(timeoutId);
       unsub();
     };
-  }, [configured]);
+  }, [configured, applyUser]);
 
   const signInWithGoogle = useCallback(async () => {
     setLastError(null);
@@ -208,52 +234,54 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLastError("Não foi possível iniciar a autenticação Firebase.");
       return;
     }
+
+    if (window.location.hostname === "127.0.0.1") {
+      setLastError(
+        "Troque para http://localhost:5173/ ou use https://thiagod11lopes-ops.github.io/Financasfina/.",
+      );
+      return;
+    }
+
     try {
       const keep = getKeepSignedIn();
-      await applyAuthPersistence(auth, keep);
+      await Promise.race([applyAuthPersistence(auth, keep), waitMs(PERSISTENCE_MAX_MS)]);
 
       const provider = new GoogleAuthProvider();
+      // Sem prompt forçado quando «manter conectado» — no telemóvel o select_account costuma fechar o popup.
       if (!keep) {
         provider.setCustomParameters({ prompt: "select_account" });
       }
 
-      /**
-       * Sempre popup (com browserPopupRedirectResolver).
-       * signInWithRedirect falha de forma silenciosa no GitHub Pages / Chrome atual
-       * (getRedirectResult volta null → loop «verificar sessão» → login).
-       */
       try {
         const cred = await signInWithPopup(auth, provider);
         clearGoogleRedirectPending();
         if (cred.user) {
-          setUser(cred.user);
-          setCloudSessionActive(true);
-          setLastError(null);
+          applyUser(cred.user);
+          return;
         }
       } catch (popupErr: unknown) {
-        // Chrome Android por vezes fecha o popup após sucesso e ainda assim lança erro.
-        await waitMs(900);
-        if (auth.currentUser) {
+        const recovered = await waitForCurrentUser(auth, POPUP_USER_POLL_MS);
+        if (recovered) {
           clearGoogleRedirectPending();
-          setUser(auth.currentUser);
-          setCloudSessionActive(true);
-          setLastError(null);
+          applyUser(recovered);
           return;
         }
 
         clearGoogleRedirectPending();
         const code = authErrorCode(popupErr);
+
         if ((isIOSDevice() && isInstalledPwa()) || (isSafariBrowser() && code.startsWith("auth/popup"))) {
           setLastError(PWA_IOS_LOGIN_MESSAGE);
           return;
         }
+
         setLastError(formatAuthError(popupErr));
       }
     } catch (e) {
       clearGoogleRedirectPending();
       setLastError(formatAuthError(e));
     }
-  }, [configured]);
+  }, [configured, applyUser]);
 
   const signOutUser = useCallback(async () => {
     setLastError(null);
