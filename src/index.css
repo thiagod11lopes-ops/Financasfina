@@ -190,9 +190,9 @@ textarea {
   flex: 1;
   display: flex;
   flex-direction: column;
-  /* EspaÃ§o extra no topo para o badge da nuvem (fixo, centrado) nÃ£o cobrir o branding */
+  /* Espaço extra no topo (badge nuvem) e em baixo (nav + FAB Lançar na Home) */
   padding: calc(max(12px, env(safe-area-inset-top)) + 48px) 16px
-    calc(var(--nav-h) + env(safe-area-inset-bottom) + 12px);
+    calc(var(--nav-h) + env(safe-area-inset-bottom) + 72px);
   max-width: 520px;
   margin: 0 auto;
   width: 100%;
@@ -693,20 +693,14 @@ textarea {
     padding: 8px 22px 8px 8px;
   }
 
-  .dash-balance-add-btn,
-  .dash-balance-subtract-btn {
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
+  .dash-balance-launch-btn {
+    min-height: 40px;
+    padding: 0 10px;
+    font-size: 0.78rem;
   }
 
-  .dash-balance-add-btn svg {
-    width: 17px;
-    height: 17px;
-  }
-
-  .dash-balance-subtract-btn {
-    font-size: 1.3rem;
+  .dash-balance-launch-btn span {
+    display: none;
   }
 
   .dash-balance-value {
@@ -844,41 +838,43 @@ textarea {
   max-width: 100%;
 }
 
-.dash-balance-subtract-btn {
+.dash-balance-launch-btn {
+  grid-column: 2;
   flex-shrink: 0;
-  width: 40px;
-  height: 40px;
-  display: flex;
+  min-height: 44px;
+  padding: 0 12px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   border-radius: 11px;
-  border: none;
+  border: 1px solid rgba(56, 189, 248, 0.45);
   cursor: pointer;
-  font-size: 1.5rem;
-  font-weight: 500;
-  line-height: 1;
-  color: #fff7ed;
-  background: linear-gradient(145deg, rgba(248, 113, 113, 0.95), rgba(220, 38, 38, 0.55));
-  box-shadow:
-    0 0 0 1px rgba(252, 165, 165, 0.4),
-    0 4px 16px rgba(220, 38, 38, 0.35),
-    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  color: #e0f2fe;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  background: rgba(14, 165, 233, 0.16);
   transition:
-    transform 0.15s ease,
-    box-shadow 0.15s ease,
-    filter 0.15s ease;
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    transform 0.15s ease;
 }
 
-.dash-balance-subtract-btn:hover {
-  filter: brightness(1.08);
-  box-shadow:
-    0 0 0 1px rgba(254, 202, 202, 0.55),
-    0 6px 22px rgba(220, 38, 38, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+.dash-balance-launch-btn:hover {
+  background: rgba(14, 165, 233, 0.26);
+  border-color: rgba(125, 211, 252, 0.55);
+  color: #f0f9ff;
 }
 
-.dash-balance-subtract-btn:active {
-  transform: scale(0.96);
+.dash-balance-launch-btn:active {
+  transform: scale(0.97);
+}
+
+.dash-balance-launch-btn svg {
+  width: 16px;
+  height: 16px;
 }
 
 .dash-balance-add-btn {
@@ -889,14 +885,10 @@ textarea {
   align-items: center;
   justify-content: center;
   border-radius: 11px;
-  border: none;
+  border: 1px solid rgba(56, 189, 248, 0.45);
   cursor: pointer;
-  color: #f0f9ff;
-  background: linear-gradient(145deg, rgba(56, 189, 248, 0.95), rgba(14, 165, 233, 0.55));
-  box-shadow:
-    0 0 0 1px rgba(125, 211, 252, 0.35),
-    0 4px 16px rgba(14, 165, 233, 0.35),
-    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  color: #e0f2fe;
+  background: rgba(14, 165, 233, 0.16);
   transition:
     transform 0.15s ease,
     box-shadow 0.15s ease,
@@ -2138,6 +2130,182 @@ textarea {
 
 .dash-stat-metric--expense .dash-stat-metric__value {
   color: var(--expense);
+}
+
+.dash-recent.card {
+  margin-top: 10px;
+  padding: 14px;
+}
+
+.dash-recent__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.dash-recent__link {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.55);
+  color: #bae6fd;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dash-recent__link:hover {
+  border-color: rgba(56, 189, 248, 0.4);
+  background: rgba(30, 41, 59, 0.65);
+}
+
+.dash-recent__empty {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--text-muted);
+}
+
+.dash-recent__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.dash-recent__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid rgba(51, 65, 85, 0.4);
+}
+
+.dash-recent__item:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.dash-recent__meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dash-recent__title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dash-recent__meta small {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.dash-recent__amount {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.dash-recent__amount.is-income {
+  color: var(--income);
+}
+
+.dash-recent__amount.is-expense {
+  color: var(--expense);
+}
+
+.dash-fab {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 14px);
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 18px 0 14px;
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  border-radius: 999px;
+  background: rgba(14, 165, 233, 0.92);
+  color: #f0f9ff;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    transform 0.15s;
+}
+
+.dash-fab:hover {
+  background: rgba(2, 132, 199, 0.96);
+}
+
+.dash-fab:active {
+  transform: scale(0.97);
+}
+
+.dash-fab svg {
+  width: 18px;
+  height: 18px;
+}
+
+.dash-launch-backdrop {
+  z-index: 220;
+}
+
+.dash-launch-sheet {
+  max-width: 380px;
+}
+
+.dash-launch-sheet__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 0 18px 18px;
+}
+
+.dash-launch-choice {
+  min-height: 48px;
+  margin: 0;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.72);
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dash-launch-choice--income {
+  border-color: rgba(52, 211, 153, 0.4);
+  color: #a7f3d0;
+  background: rgba(6, 78, 59, 0.35);
+}
+
+.dash-launch-choice--expense {
+  border-color: rgba(248, 113, 113, 0.4);
+  color: #fecaca;
+  background: rgba(127, 29, 29, 0.28);
+}
+
+.dash-launch-choice:hover {
+  filter: brightness(1.08);
 }
 
 /* Modal explicativo â€” InÃ­cio */

@@ -5,6 +5,7 @@ import {
   formatBRL,
   formatMonthHeadlinePt,
   formatMonthLabelPt,
+  formatShortDate,
   isInMonth,
   monthKey,
   parseMoney,
@@ -80,7 +81,13 @@ function entryDateForMonth(ym: string): string {
   return `${ym}-01`;
 }
 
-export function Dashboard({ visible = true }: { visible?: boolean }) {
+export function Dashboard({
+  visible = true,
+  onOpenFlow,
+}: {
+  visible?: boolean;
+  onOpenFlow?: () => void;
+}) {
   const cloud = useUserDocCloud();
   const { openModal: openTasksModal } = useTasks();
   const {
@@ -104,6 +111,7 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
   const [agendaOpen, setAgendaOpen] = useState(false);
   const moreWrapRef = useRef<HTMLDivElement | null>(null);
   const [balanceModalKind, setBalanceModalKind] = useState<null | "income" | "expense">(null);
+  const [launchOpen, setLaunchOpen] = useState(false);
   const [explainMetric, setExplainMetric] = useState<DashboardMetricKey | null>(null);
   const [addAmount, setAddAmount] = useState("");
   const [addDesc, setAddDesc] = useState("");
@@ -198,6 +206,7 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
     setPickerOpen(false);
     setMoreOpen(false);
     setAgendaOpen(false);
+    setLaunchOpen(false);
     setBalanceModalKind(null);
     setFixedAmountPrompt(null);
     setBudgetLimitPrompt(null);
@@ -324,6 +333,21 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
     () => computeProjectedMonthBalance(state, activeKey),
     [state, activeKey],
   );
+
+  const recentMovements = useMemo(() => {
+    return [...state.movements]
+      .filter((m) => isInMonth(m.date, activeKey))
+      .sort((a, b) => {
+        if (a.date !== b.date) return b.date.localeCompare(a.date);
+        return b.id.localeCompare(a.id);
+      })
+      .slice(0, 3);
+  }, [state.movements, activeKey]);
+
+  const openLaunch = useCallback((kind: "income" | "expense") => {
+    setLaunchOpen(false);
+    setBalanceModalKind(kind);
+  }, []);
 
   const applyNewMonth = useCallback(
     (ym: string) => {
@@ -702,26 +726,16 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
                 <IconInfo />
               </span>
             </button>
-            <div className="dash-balance-grid__actions">
-              <button
-                type="button"
-                className="dash-balance-add-btn"
-                onClick={() => setBalanceModalKind("income")}
-                aria-label="Adicionar entrada ao saldo atual"
-                title="Adicionar entrada"
-              >
-                <IconPlus aria-hidden />
-              </button>
-              <button
-                type="button"
-                className="dash-balance-subtract-btn"
-                onClick={() => setBalanceModalKind("expense")}
-                aria-label="Registrar gasto no fluxo do mês"
-                title="Registrar gasto"
-              >
-                <span aria-hidden>-</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              className="dash-balance-launch-btn"
+              onClick={() => setLaunchOpen(true)}
+              aria-label="Lançar entrada ou gasto"
+              title="Lançar"
+            >
+              <IconPlus aria-hidden />
+              <span>Lançar</span>
+            </button>
           </div>
         </div>
         <button
@@ -849,6 +863,92 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
         variableSpendGrandTotal={stats.variableSpendGrandTotal}
         onOpenExplain={setExplainMetric}
       />
+
+      <section className="dash-recent card" aria-label="Últimos lançamentos">
+        <div className="dash-recent__head">
+          <div>
+            <h3 className="dash-stats-group__title">Últimos lançamentos</h3>
+            <p className="dash-stats-group__desc">Os 3 mais recentes deste mês.</p>
+          </div>
+          {onOpenFlow ? (
+            <button type="button" className="dash-recent__link" onClick={onOpenFlow}>
+              Ver fluxo
+            </button>
+          ) : null}
+        </div>
+        {recentMovements.length === 0 ? (
+          <p className="dash-recent__empty">Nenhum lançamento neste mês.</p>
+        ) : (
+          <ul className="dash-recent__list">
+            {recentMovements.map((m) => (
+              <li key={m.id} className="dash-recent__item">
+                <div className="dash-recent__meta">
+                  <span className="dash-recent__title">{m.title}</span>
+                  <small>{formatShortDate(m.date)}</small>
+                </div>
+                <strong
+                  className={`dash-recent__amount${m.kind === "income" ? " is-income" : " is-expense"}`}
+                >
+                  {m.kind === "income" ? "+" : "−"}
+                  {formatBRL(m.amount)}
+                </strong>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {launchOpen ? (
+        <div className="modal-backdrop dash-launch-backdrop" role="presentation">
+          <div
+            className="modal-panel dash-launch-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="dash-launch-title"
+          >
+            <div className="modal-head">
+              <div className="modal-head__text">
+                <h2 id="dash-launch-title">Lançar</h2>
+                <p>Escolha o tipo de movimento para {formatMonthLabelPt(activeKey)}.</p>
+              </div>
+              <button
+                type="button"
+                className="modal-close"
+                onClick={() => setLaunchOpen(false)}
+                aria-label="Fechar"
+              >
+                <IconX aria-hidden />
+              </button>
+            </div>
+            <div className="dash-launch-sheet__actions">
+              <button
+                type="button"
+                className="dash-launch-choice dash-launch-choice--income"
+                onClick={() => openLaunch("income")}
+              >
+                Entrada
+              </button>
+              <button
+                type="button"
+                className="dash-launch-choice dash-launch-choice--expense"
+                onClick={() => openLaunch("expense")}
+              >
+                Gasto
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      <button
+        type="button"
+        className="dash-fab"
+        onClick={() => setLaunchOpen(true)}
+        aria-label="Lançar entrada ou gasto"
+      >
+        <IconPlus aria-hidden />
+        <span>Lançar</span>
+      </button>
 
       <DashboardExplainModal
         metric={explainMetric}
