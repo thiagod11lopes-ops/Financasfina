@@ -34,7 +34,16 @@ import {
   type ExpenseAccountTarget,
 } from "./expenseAccountPicker";
 import { useTasks } from "../tasks/TasksContext";
-import { IconAgenda, IconChevronLeft, IconChevronRight, IconMore, IconPlus, IconTasks, IconX } from "./Icons";
+import {
+  IconAgenda,
+  IconChevronLeft,
+  IconChevronRight,
+  IconInfo,
+  IconMore,
+  IconPlus,
+  IconTasks,
+  IconX,
+} from "./Icons";
 import { MovementSuccessModal, type MovementSuccessKind } from "./MovementSuccessModal";
 import { MonthYearPickerModal } from "./MonthYearPickerModal";
 import {
@@ -689,8 +698,8 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
               >
                 {formatBRL(stats.balance)}
               </p>
-              <span className="dash-balance-tap__chevron" aria-hidden>
-                ›
+              <span className="dash-balance-tap__info" aria-hidden>
+                <IconInfo />
               </span>
             </button>
             <div className="dash-balance-grid__actions">
@@ -726,8 +735,8 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
           <span className="dash-overview-hero__projection-hint">
             Se receber o pendente e gastar os tetos
           </span>
-          <span className="dash-overview-hero__projection-chevron" aria-hidden>
-            ›
+          <span className="dash-overview-hero__projection-info" aria-hidden>
+            <IconInfo />
           </span>
         </button>
       </section>
