@@ -34,7 +34,7 @@ import {
   type ExpenseAccountTarget,
 } from "./expenseAccountPicker";
 import { useTasks } from "../tasks/TasksContext";
-import { IconAgenda, IconCalendar, IconChevronLeft, IconChevronRight, IconPlus, IconTasks, IconX } from "./Icons";
+import { IconAgenda, IconChevronLeft, IconChevronRight, IconMore, IconPlus, IconTasks, IconX } from "./Icons";
 import { MovementSuccessModal, type MovementSuccessKind } from "./MovementSuccessModal";
 import { MonthYearPickerModal } from "./MonthYearPickerModal";
 import {
@@ -91,7 +91,9 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
   const [activeKey, setActiveKey] = useState<string>(() => monthKey(new Date()));
   const [newMonth, setNewMonth] = useState(() => monthKey(new Date()));
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [agendaOpen, setAgendaOpen] = useState(false);
+  const moreWrapRef = useRef<HTMLDivElement | null>(null);
   const [balanceModalKind, setBalanceModalKind] = useState<null | "income" | "expense">(null);
   const [explainMetric, setExplainMetric] = useState<DashboardMetricKey | null>(null);
   const [addAmount, setAddAmount] = useState("");
@@ -185,6 +187,7 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
   useEffect(() => {
     if (visible) return;
     setPickerOpen(false);
+    setMoreOpen(false);
     setAgendaOpen(false);
     setBalanceModalKind(null);
     setFixedAmountPrompt(null);
@@ -192,6 +195,23 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
     setMovementSuccess(null);
     setExplainMetric(null);
   }, [visible]);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onDoc = (e: MouseEvent) => {
+      const el = moreWrapRef.current;
+      if (el && !el.contains(e.target as Node)) setMoreOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMoreOpen(false);
+    };
+    document.addEventListener("mousedown", onDoc);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [moreOpen]);
 
   /** Evita gravar só o mês atual na nuvem antes de receber abas/dados do Firebase. */
   const allowTabsCloudPushRef = useRef(false);
@@ -553,51 +573,75 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
               <IconChevronLeft aria-hidden />
             </button>
           ) : null}
-          <div className="dashboard-month-head">
-            <div className="dashboard-month-field" aria-hidden="true">
-              <div className="dashboard-month-current">
-                <span className="dashboard-month-current__m">{activeHeadline.month}</span>
-                <span className="dashboard-month-current__y">{activeHeadline.year}</span>
+          <button
+            type="button"
+            className="dashboard-month-select"
+            onClick={() => {
+              setMoreOpen(false);
+              setPickerOpen(true);
+            }}
+            aria-label={`Mês ${formatMonthLabelPt(activeKey)}. Toque para escolher ou adicionar mês`}
+          >
+            <span className="dashboard-month-current">
+              <span className="dashboard-month-current__m">{activeHeadline.month}</span>
+              <span className="dashboard-month-current__y">{activeHeadline.year}</span>
+            </span>
+            <span className="dashboard-month-select__hint">Trocar mês</span>
+          </button>
+          <div className="dashboard-month-more-wrap" ref={moreWrapRef}>
+            <button
+              type="button"
+              className={`dashboard-month-more-btn${moreOpen ? " is-open" : ""}`}
+              onClick={() => setMoreOpen((o) => !o)}
+              aria-label="Mais opções"
+              aria-expanded={moreOpen}
+              aria-haspopup="menu"
+              title="Mais"
+            >
+              <IconMore aria-hidden />
+            </button>
+            {moreOpen ? (
+              <div className="dashboard-month-more-menu" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="dashboard-month-more-item"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    setAgendaOpen(true);
+                  }}
+                >
+                  <IconAgenda aria-hidden />
+                  <span>Agenda familiar</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="dashboard-month-more-item"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    openTasksModal();
+                  }}
+                >
+                  <IconTasks aria-hidden />
+                  <span>Tarefas</span>
+                </button>
+                {multi ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="dashboard-month-more-item dashboard-month-more-item--danger"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      removeTab(activeKey);
+                    }}
+                  >
+                    <IconX aria-hidden />
+                    <span>Remover {formatMonthLabelPt(activeKey)}</span>
+                  </button>
+                ) : null}
               </div>
-            </div>
-            <button
-              type="button"
-              className="dashboard-month-picker-trigger"
-              onClick={() => setPickerOpen(true)}
-              aria-label="Abrir calendário para novo mês"
-            >
-              <span className="dashboard-month-picker-icon" aria-hidden>
-                <IconCalendar />
-              </span>
-            </button>
-          </div>
-          <div className="dashboard-month-triggers">
-            <button
-              type="button"
-              className="dashboard-month-plus-btn"
-              onClick={() => setPickerOpen(true)}
-              aria-label="Adicionar mês ao resumo"
-            >
-              <IconPlus aria-hidden />
-            </button>
-            <button
-              type="button"
-              className="dashboard-month-agenda-btn"
-              onClick={() => setAgendaOpen(true)}
-              aria-label="Abrir agenda familiar"
-              title="Agenda familiar"
-            >
-              <IconAgenda aria-hidden />
-            </button>
-            <button
-              type="button"
-              className="dashboard-month-tasks-btn"
-              onClick={openTasksModal}
-              aria-label="Abrir tarefas"
-              title="Tarefas"
-            >
-              <IconTasks aria-hidden />
-            </button>
+            ) : null}
           </div>
           {multi ? (
             <button
@@ -607,16 +651,6 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
               aria-label="Próximo mês na lista"
             >
               <IconChevronRight aria-hidden />
-            </button>
-          ) : null}
-          {multi ? (
-            <button
-              type="button"
-              className="dashboard-month-nav-btn dashboard-month-remove-btn"
-              onClick={() => removeTab(activeKey)}
-              aria-label={`Remover ${formatMonthLabelPt(activeKey)} da lista`}
-            >
-              <IconX aria-hidden />
             </button>
           ) : null}
         </div>
@@ -689,7 +723,9 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
         >
           <span className="dash-overview-hero__projection-label">Projeção planeada</span>
           <strong className="dash-overview-hero__projection-value">{formatBRL(projectedBalance)}</strong>
-          <span className="dash-overview-hero__projection-hint">Fim do mês · a receber + 100% tetos</span>
+          <span className="dash-overview-hero__projection-hint">
+            Se receber o pendente e gastar os tetos
+          </span>
           <span className="dash-overview-hero__projection-chevron" aria-hidden>
             ›
           </span>

@@ -27,9 +27,9 @@ export const DASHBOARD_METRIC_EXPLAIN: Record<DashboardMetricKey, DashboardMetri
   },
   projection: {
     title: "Projeção planeada",
-    subtitle: "Estimativa de quanto sobraria ao fechar o mês, já incluindo o «A receber».",
+    subtitle: "Estimativa de quanto sobraria ao fechar o mês se receber o pendente e gastar os tetos.",
     editGuide:
-      "Soma o saldo do mês, as entradas futuras pendentes, desconta fixas ainda não lançadas e reserva 100% dos tetos variáveis. Cadastre ou marque entradas em Entradas Futuras; ajuste fixas e tetos em Contas.",
+      "Parte do saldo do mês, soma o «A receber», desconta fixas ainda não lançadas e reserva os tetos das contas variáveis. Ajuste em Entradas Futuras e Contas.",
     tone: "projection",
   },
   income: {

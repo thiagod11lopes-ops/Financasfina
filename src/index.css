@@ -349,30 +349,49 @@ textarea {
 .dashboard-month-add {
   position: relative;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
-.dashboard-month-head {
+.dashboard-month-select {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
-  flex: 1 1 auto;
-  min-width: 0;
+  margin: 0;
+  padding: 8px 12px;
+  min-height: 48px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(59, 130, 246, 0.22);
+  background: rgba(15, 23, 42, 0.72);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
 }
 
-.dashboard-month-field {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: 6px 12px;
-  border-radius: var(--radius-sm);
-  background: linear-gradient(
-    135deg,
-    rgba(15, 23, 42, 0.55) 0%,
-    rgba(30, 41, 59, 0.35) 100%
-  );
-  border: 1px solid rgba(59, 130, 246, 0.18);
+.dashboard-month-select:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(30, 41, 59, 0.72);
+}
+
+.dashboard-month-select:focus-visible {
+  outline: 2px solid rgba(56, 189, 248, 0.65);
+  outline-offset: 2px;
+}
+
+.dashboard-month-select__hint {
+  flex-shrink: 0;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .dashboard-month-current {
@@ -394,18 +413,15 @@ textarea {
 }
 
 .dashboard-month-current__y {
-  font-size: 1.42rem;
+  font-size: 1.35rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.04em;
-  background: linear-gradient(135deg, #f8fafc 0%, #bae6fd 42%, #38bdf8 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--text);
 }
 
 .dashboard-month-nav-btn {
-  width: 48px;
+  width: 44px;
   min-height: 48px;
   flex-shrink: 0;
   display: flex;
@@ -433,143 +449,98 @@ textarea {
   height: 20px;
 }
 
-.dashboard-month-remove-btn:hover {
-  color: #f87171;
-  border-color: rgba(248, 113, 113, 0.45);
-  background: rgba(239, 68, 68, 0.08);
+.dashboard-month-more-wrap {
+  position: relative;
+  flex-shrink: 0;
 }
 
-.dashboard-month-picker-trigger {
-  display: inline-flex;
+.dashboard-month-more-btn {
+  width: 44px;
+  min-height: 48px;
+  display: flex;
   align-items: center;
   justify-content: center;
-  padding: 10px 14px;
-  min-height: 48px;
-  min-width: 48px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: rgba(15, 23, 42, 0.72);
+  color: var(--text-muted);
   cursor: pointer;
-  color: var(--text);
-  flex-shrink: 0;
   transition:
     border-color 0.15s,
-    background 0.15s;
+    background 0.15s,
+    color 0.15s;
 }
 
-.dashboard-month-picker-trigger:hover {
+.dashboard-month-more-btn:hover,
+.dashboard-month-more-btn.is-open {
   border-color: rgba(56, 189, 248, 0.4);
-  background: rgba(30, 41, 59, 0.65);
+  color: var(--text);
+  background: rgba(30, 41, 59, 0.7);
 }
 
-.dashboard-month-picker-icon {
-  display: flex;
-  flex-shrink: 0;
-  color: var(--accent);
+.dashboard-month-more-btn svg {
+  width: 20px;
+  height: 20px;
 }
 
-.dashboard-month-picker-icon svg {
-  width: 22px;
-  height: 22px;
-}
-
-.dashboard-month-plus-btn {
-  width: 48px;
-  min-height: 48px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.dashboard-month-more-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  min-width: 200px;
+  padding: 6px;
   border-radius: var(--radius-sm);
-  border: 1px solid rgba(56, 189, 248, 0.45);
-  background: rgba(14, 165, 233, 0.12);
-  color: var(--accent);
-  cursor: pointer;
-  transition:
-    background 0.15s,
-    border-color 0.15s,
-    color 0.15s;
+  border: 1px solid var(--border-strong, var(--border));
+  background: rgba(15, 23, 42, 0.97);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.dashboard-month-plus-btn:hover {
-  background: rgba(14, 165, 233, 0.22);
-  color: #e0f2fe;
-}
-
-.dashboard-month-plus-btn svg {
-  width: 22px;
-  height: 22px;
-}
-
-.dashboard-month-triggers {
+.dashboard-month-more-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  width: 100%;
+  margin: 0;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dashboard-month-more-item:hover {
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.dashboard-month-more-item svg {
+  width: 18px;
+  height: 18px;
   flex-shrink: 0;
+  color: var(--text-muted);
 }
 
-.dashboard-month-agenda-btn {
-  width: 48px;
-  min-height: 48px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-sm);
-  border: 1px solid rgba(167, 139, 250, 0.45);
-  background: rgba(109, 40, 217, 0.14);
-  color: #c4b5fd;
-  cursor: pointer;
-  transition:
-    background 0.15s,
-    border-color 0.15s,
-    color 0.15s;
+.dashboard-month-more-item--danger {
+  color: #fca5a5;
 }
 
-.dashboard-month-agenda-btn:hover {
-  background: rgba(109, 40, 217, 0.26);
-  color: #ede9fe;
-  border-color: rgba(196, 181, 253, 0.55);
+.dashboard-month-more-item--danger:hover {
+  background: rgba(239, 68, 68, 0.12);
 }
 
-.dashboard-month-agenda-btn svg {
-  width: 22px;
-  height: 22px;
-}
-
-.dashboard-month-tasks-btn {
-  width: 48px;
-  min-height: 48px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-sm);
-  border: 1px solid rgba(251, 146, 60, 0.5);
-  background: linear-gradient(145deg, rgba(251, 146, 60, 0.2), rgba(234, 88, 12, 0.12));
-  color: #fdba74;
-  cursor: pointer;
-  transition:
-    background 0.15s,
-    border-color 0.15s,
-    color 0.15s,
-    box-shadow 0.15s;
-}
-
-.dashboard-month-tasks-btn:hover {
-  background: linear-gradient(145deg, rgba(251, 146, 60, 0.32), rgba(234, 88, 12, 0.22));
-  color: #ffedd5;
-  border-color: rgba(253, 186, 116, 0.65);
-  box-shadow: 0 0 20px rgba(251, 146, 60, 0.2);
-}
-
-.dashboard-month-tasks-btn svg {
-  width: 22px;
-  height: 22px;
+.dashboard-month-more-item--danger svg {
+  color: #f87171;
 }
 
 .dash-overview-hero.card {
   display: flex;
-  flex-direction: row;
-  flex-wrap: nowrap;
+  flex-direction: column;
   align-items: stretch;
   gap: 10px;
   padding: 12px;
@@ -577,7 +548,7 @@ textarea {
 }
 
 .dash-overview-hero__balance {
-  flex: 1 1 58%;
+  flex: 1 1 auto;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -585,13 +556,14 @@ textarea {
 
 .dash-overview-hero__projection {
   position: relative;
-  flex: 0 1 42%;
-  max-width: 42%;
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: none;
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: 3px;
-  padding: 10px 24px 10px 10px;
+  padding: 10px 28px 10px 12px;
   border-radius: 12px;
   background: rgba(14, 165, 233, 0.08);
   border: 1px solid rgba(56, 189, 248, 0.28);
@@ -683,63 +655,73 @@ textarea {
 }
 
 @media (max-width: 559px) {
-  .dash-overview-hero.card {
-    gap: 6px;
-    padding: 10px;
+  .dashboard-month-select__hint {
+    display: none;
   }
 
-  .dash-overview-hero__balance {
-    flex: 1 1 56%;
+  .dash-overview-hero.card {
+    gap: 8px;
+    padding: 12px;
   }
 
   .dash-overview-hero__projection {
-    flex: 0 1 44%;
-    max-width: 44%;
-    padding: 8px 20px 8px 8px;
+    padding: 10px 26px 10px 12px;
     gap: 2px;
   }
 
   .dash-overview-hero__projection-chevron {
-    right: 8px;
+    right: 10px;
     font-size: 0.95rem;
   }
 
   .dash-overview-hero__projection-hint {
-    display: none;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
   }
 
   .dash-balance-tap {
-    padding: 6px 22px 6px 6px;
+    padding: 8px 22px 8px 8px;
   }
 
   .dash-balance-add-btn,
   .dash-balance-subtract-btn {
-    width: 32px;
-    height: 32px;
-    border-radius: 9px;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
   }
 
   .dash-balance-add-btn svg {
-    width: 16px;
-    height: 16px;
+    width: 17px;
+    height: 17px;
   }
 
   .dash-balance-subtract-btn {
-    font-size: 1.25rem;
+    font-size: 1.3rem;
   }
 
   .dash-balance-value {
-    font-size: clamp(0.82rem, 3.8vw, 1.1rem);
+    font-size: clamp(1.05rem, 5.2vw, 1.35rem);
   }
 }
 
 @media (min-width: 560px) {
   .dash-overview-hero.card {
+    flex-direction: row;
+    flex-wrap: nowrap;
     gap: 12px;
     padding: 14px;
   }
 
+  .dash-overview-hero__balance {
+    flex: 1 1 58%;
+  }
+
   .dash-overview-hero__projection {
+    flex: 0 1 42%;
+    max-width: 42%;
+    width: auto;
     padding: 12px 32px 12px 14px;
     gap: 4px;
   }
