@@ -68,7 +68,7 @@ function FinancasShell() {
       <main className="app-shell">
         <AppTopBar activeTab={tab} onNavigate={setTab} />
         <section className="app-tab-panel" hidden={tab !== "home"} aria-label="Início">
-          <Dashboard visible={tab === "home"} onOpenFlow={() => setTab("flow")} />
+          <Dashboard visible={tab === "home"} />
         </section>
         <section className="app-tab-panel" hidden={tab !== "flow"} aria-label="Fluxo de caixa">
           <MovementsView />

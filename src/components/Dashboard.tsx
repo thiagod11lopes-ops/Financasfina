@@ -5,7 +5,6 @@ import {
   formatBRL,
   formatMonthHeadlinePt,
   formatMonthLabelPt,
-  formatShortDate,
   isInMonth,
   monthKey,
   parseMoney,
@@ -37,7 +36,6 @@ import {
 import { useTasks } from "../tasks/TasksContext";
 import {
   IconAgenda,
-  IconChevronDown,
   IconChevronLeft,
   IconChevronRight,
   IconInfo,
@@ -82,13 +80,7 @@ function entryDateForMonth(ym: string): string {
   return `${ym}-01`;
 }
 
-export function Dashboard({
-  visible = true,
-  onOpenFlow,
-}: {
-  visible?: boolean;
-  onOpenFlow?: () => void;
-}) {
+export function Dashboard({ visible = true }: { visible?: boolean }) {
   const cloud = useUserDocCloud();
   const { openModal: openTasksModal } = useTasks();
   const {
@@ -113,7 +105,6 @@ export function Dashboard({
   const moreWrapRef = useRef<HTMLDivElement | null>(null);
   const [balanceModalKind, setBalanceModalKind] = useState<null | "income" | "expense">(null);
   const [launchOpen, setLaunchOpen] = useState(false);
-  const [recentOpen, setRecentOpen] = useState(false);
   const [explainMetric, setExplainMetric] = useState<DashboardMetricKey | null>(null);
   const [addAmount, setAddAmount] = useState("");
   const [addDesc, setAddDesc] = useState("");
@@ -335,16 +326,6 @@ export function Dashboard({
     () => computeProjectedMonthBalance(state, activeKey),
     [state, activeKey],
   );
-
-  const recentMovements = useMemo(() => {
-    return [...state.movements]
-      .filter((m) => isInMonth(m.date, activeKey))
-      .sort((a, b) => {
-        if (a.date !== b.date) return b.date.localeCompare(a.date);
-        return b.id.localeCompare(a.id);
-      })
-      .slice(0, 3);
-  }, [state.movements, activeKey]);
 
   const openLaunch = useCallback((kind: "income" | "expense") => {
     setLaunchOpen(false);
@@ -865,57 +846,6 @@ export function Dashboard({
         variableSpendGrandTotal={stats.variableSpendGrandTotal}
         onOpenExplain={setExplainMetric}
       />
-
-      <section className="dash-recent card" aria-label="Últimos lançamentos">
-        <div className="dash-recent__head">
-          <button
-            type="button"
-            className={`dash-collapse-toggle${recentOpen ? " is-open" : ""}`}
-            aria-expanded={recentOpen}
-            aria-controls="dash-recent-panel"
-            onClick={() => setRecentOpen((o) => !o)}
-          >
-            <span className="dash-collapse-toggle__text">
-              <span className="dash-stats-group__title">Últimos lançamentos</span>
-              <span className="dash-stats-group__desc">Os 3 mais recentes deste mês.</span>
-            </span>
-            <IconChevronDown className="dash-collapse-toggle__chevron" aria-hidden />
-          </button>
-          {onOpenFlow ? (
-            <button type="button" className="dash-recent__link" onClick={onOpenFlow}>
-              Ver fluxo
-            </button>
-          ) : null}
-        </div>
-        <div
-          id="dash-recent-panel"
-          className="dash-recent__panel"
-          role="region"
-          aria-label="Lista de últimos lançamentos"
-          hidden={!recentOpen}
-        >
-          {recentMovements.length === 0 ? (
-            <p className="dash-recent__empty">Nenhum lançamento neste mês.</p>
-          ) : (
-            <ul className="dash-recent__list">
-              {recentMovements.map((m) => (
-                <li key={m.id} className="dash-recent__item">
-                  <div className="dash-recent__meta">
-                    <span className="dash-recent__title">{m.title}</span>
-                    <small>{formatShortDate(m.date)}</small>
-                  </div>
-                  <strong
-                    className={`dash-recent__amount${m.kind === "income" ? " is-income" : " is-expense"}`}
-                  >
-                    {m.kind === "income" ? "+" : "−"}
-                    {formatBRL(m.amount)}
-                  </strong>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </section>
 
       {launchOpen ? (
         <div className="modal-backdrop dash-launch-backdrop" role="presentation">
