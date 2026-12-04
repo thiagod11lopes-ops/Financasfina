@@ -9,6 +9,7 @@ Quando o usuário responder **ok** / **OK** / **Okay**, tratar como pedido expl�
 
 1. Criar commit das alterações relevantes do trabalho atual
 2. Fazer push para `origin` (atualizar GitHub Actions / Pages / CI)
+3. **Confirmar que o Actions disparou** no commit enviado; se não houver run de `push` em ~10s, disparar manualmente
 
 ## Idioma obrigatório
 
@@ -19,3 +20,16 @@ Quando o usuário responder **ok** / **OK** / **Okay**, tratar como pedido expl�
 Seguir o protocolo seguro de commit: `status`/`diff`/`log`, mensagem clara, sem secrets (`.env`), sem `--no-verify`, sem force push em `main`.
 
 Se a pasta ainda não for repositório Git com remoto, ligar ao remoto correto e só então fazer push.
+
+## Garantir atualização do Actions
+
+Após o `git push origin main` com sucesso:
+
+1. Obter o SHA: `git rev-parse HEAD`
+2. Esperar alguns segundos e listar runs desse commit (`gh run list --commit <sha>` ou API `actions/runs?head_sha=...`)
+3. Se **não** aparecerem runs de `CI` e `Publicar GitHub Pages` disparados pelo push:
+   - `gh workflow run "CI" --ref main`
+   - `gh workflow run "Publicar GitHub Pages" --ref main`
+4. Confirmar na resposta ao usuário o link/status do run (ou que o disparo manual foi feito)
+
+Isto cobre o caso em que o push chega ao GitHub mas o webhook de Actions não cria runs.
