@@ -61,7 +61,6 @@ export function DashboardStats({
   onOpenExplain,
 }: Props) {
   const [resumoOpen, setResumoOpen] = useState(false);
-  const [budgetOpen, setBudgetOpen] = useState(false);
 
   return (
     <section className="dash-stats card" aria-label="Detalhes do mês">
@@ -111,45 +110,28 @@ export function DashboardStats({
           />
         </div>
 
-        <div className="dash-stats-budget">
-          <button
-            type="button"
-            className={`dash-collapse-toggle${budgetOpen ? " is-open" : ""}`}
-            aria-expanded={budgetOpen}
-            aria-controls="dash-stats-budget-panel"
-            onClick={() => setBudgetOpen((o) => !o)}
-          >
-            <span className="dash-collapse-toggle__text">
-              <span className="dash-stats-group__title">Orçamento</span>
-              <span className="dash-stats-group__desc">Tetos e gastos variáveis</span>
-            </span>
-            <IconChevronDown className="dash-collapse-toggle__chevron" aria-hidden />
-          </button>
-          <div
-            id="dash-stats-budget-panel"
-            className="dash-stats-budget__panel"
-            role="region"
-            aria-label="Orçamento variável"
-            hidden={!budgetOpen}
-          >
-            <div className="dash-stats-budget__grid">
-              <StatMetric
-                metricKey="variableBudget"
-                label="Tetos variáveis"
-                value={variableBudgetTotal}
-                tone="expense"
-                hint="Limite total"
-                onOpenExplain={onOpenExplain}
-              />
-              <StatMetric
-                metricKey="variableSpend"
-                label="Gastos variáveis"
-                value={variableSpendGrandTotal}
-                tone="expense"
-                hint="Já lançados"
-                onOpenExplain={onOpenExplain}
-              />
-            </div>
+        <div className="dash-stats-budget" role="region" aria-label="Orçamento variável">
+          <header className="dash-stats-budget__head">
+            <h3 className="dash-stats-group__title">Orçamento</h3>
+            <p className="dash-stats-group__desc">Tetos e gastos variáveis</p>
+          </header>
+          <div className="dash-stats-budget__grid">
+            <StatMetric
+              metricKey="variableBudget"
+              label="Tetos variáveis"
+              value={variableBudgetTotal}
+              tone="expense"
+              hint="Limite total"
+              onOpenExplain={onOpenExplain}
+            />
+            <StatMetric
+              metricKey="variableSpend"
+              label="Gastos variáveis"
+              value={variableSpendGrandTotal}
+              tone="expense"
+              hint="Já lançados"
+              onOpenExplain={onOpenExplain}
+            />
           </div>
         </div>
       </div>

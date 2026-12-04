@@ -2003,11 +2003,15 @@ textarea {
 
 .dash-stats-budget {
   border-top: 1px solid rgba(51, 65, 85, 0.45);
-  padding-top: 4px;
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.dash-stats-budget__panel {
-  padding-top: 8px;
+.dash-stats-budget__head {
+  margin: 0;
+  padding: 0 4px;
 }
 
 .dash-stats-budget__grid {
