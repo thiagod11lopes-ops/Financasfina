@@ -60,78 +60,96 @@ export function DashboardStats({
   variableSpendGrandTotal,
   onOpenExplain,
 }: Props) {
+  const [resumoOpen, setResumoOpen] = useState(false);
   const [budgetOpen, setBudgetOpen] = useState(false);
 
   return (
     <section className="dash-stats card" aria-label="Detalhes do mês">
-      <header className="dash-stats-primary__head">
-        <h3 className="dash-stats-group__title">Resumo</h3>
-        <p className="dash-stats-group__desc">Entradas, saídas, a receber e fixas do mês.</p>
-      </header>
+      <button
+        type="button"
+        className={`dash-collapse-toggle${resumoOpen ? " is-open" : ""}`}
+        aria-expanded={resumoOpen}
+        aria-controls="dash-stats-resumo-panel"
+        onClick={() => setResumoOpen((o) => !o)}
+      >
+        <span className="dash-collapse-toggle__text">
+          <span className="dash-stats-group__title">Resumo</span>
+          <span className="dash-stats-group__desc">Entradas, saídas, a receber e fixas do mês.</span>
+        </span>
+        <IconChevronDown className="dash-collapse-toggle__chevron" aria-hidden />
+      </button>
 
-      <div className="dash-stats-primary">
-        <StatMetric metricKey="income" label="Entradas" value={income} tone="income" onOpenExplain={onOpenExplain} />
-        <StatMetric
-          metricKey="expenses"
-          label="Saídas"
-          value={totalOut}
-          tone="expense"
-          onOpenExplain={onOpenExplain}
-        />
-        <StatMetric
-          metricKey="pendingFuture"
-          label="A receber"
-          value={pendingFutureMonthTotal}
-          tone="income"
-          hint="Pendentes na lista"
-          onOpenExplain={onOpenExplain}
-        />
-        <StatMetric
-          metricKey="fixedPlanned"
-          label="Fixas planejadas"
-          value={fixedPlanned}
-          onOpenExplain={onOpenExplain}
-        />
-      </div>
+      <div
+        id="dash-stats-resumo-panel"
+        className="dash-stats-resumo-panel"
+        role="region"
+        aria-label="Resumo do mês"
+        hidden={!resumoOpen}
+      >
+        <div className="dash-stats-primary">
+          <StatMetric metricKey="income" label="Entradas" value={income} tone="income" onOpenExplain={onOpenExplain} />
+          <StatMetric
+            metricKey="expenses"
+            label="Saídas"
+            value={totalOut}
+            tone="expense"
+            onOpenExplain={onOpenExplain}
+          />
+          <StatMetric
+            metricKey="pendingFuture"
+            label="A receber"
+            value={pendingFutureMonthTotal}
+            tone="income"
+            hint="Pendentes na lista"
+            onOpenExplain={onOpenExplain}
+          />
+          <StatMetric
+            metricKey="fixedPlanned"
+            label="Fixas planejadas"
+            value={fixedPlanned}
+            onOpenExplain={onOpenExplain}
+          />
+        </div>
 
-      <div className="dash-stats-budget">
-        <button
-          type="button"
-          className={`dash-stats-budget__toggle${budgetOpen ? " is-open" : ""}`}
-          aria-expanded={budgetOpen}
-          aria-controls="dash-stats-budget-panel"
-          onClick={() => setBudgetOpen((o) => !o)}
-        >
-          <span className="dash-stats-budget__toggle-text">
-            <span className="dash-stats-group__title">Orçamento</span>
-            <span className="dash-stats-group__desc">Tetos e gastos variáveis</span>
-          </span>
-          <IconChevronDown className="dash-stats-budget__chevron" aria-hidden />
-        </button>
-        <div
-          id="dash-stats-budget-panel"
-          className="dash-stats-budget__panel"
-          role="region"
-          aria-label="Orçamento variável"
-          hidden={!budgetOpen}
-        >
-          <div className="dash-stats-budget__grid">
-            <StatMetric
-              metricKey="variableBudget"
-              label="Tetos variáveis"
-              value={variableBudgetTotal}
-              tone="expense"
-              hint="Limite total"
-              onOpenExplain={onOpenExplain}
-            />
-            <StatMetric
-              metricKey="variableSpend"
-              label="Gastos variáveis"
-              value={variableSpendGrandTotal}
-              tone="expense"
-              hint="Já lançados"
-              onOpenExplain={onOpenExplain}
-            />
+        <div className="dash-stats-budget">
+          <button
+            type="button"
+            className={`dash-collapse-toggle${budgetOpen ? " is-open" : ""}`}
+            aria-expanded={budgetOpen}
+            aria-controls="dash-stats-budget-panel"
+            onClick={() => setBudgetOpen((o) => !o)}
+          >
+            <span className="dash-collapse-toggle__text">
+              <span className="dash-stats-group__title">Orçamento</span>
+              <span className="dash-stats-group__desc">Tetos e gastos variáveis</span>
+            </span>
+            <IconChevronDown className="dash-collapse-toggle__chevron" aria-hidden />
+          </button>
+          <div
+            id="dash-stats-budget-panel"
+            className="dash-stats-budget__panel"
+            role="region"
+            aria-label="Orçamento variável"
+            hidden={!budgetOpen}
+          >
+            <div className="dash-stats-budget__grid">
+              <StatMetric
+                metricKey="variableBudget"
+                label="Tetos variáveis"
+                value={variableBudgetTotal}
+                tone="expense"
+                hint="Limite total"
+                onOpenExplain={onOpenExplain}
+              />
+              <StatMetric
+                metricKey="variableSpend"
+                label="Gastos variáveis"
+                value={variableSpendGrandTotal}
+                tone="expense"
+                hint="Já lançados"
+                onOpenExplain={onOpenExplain}
+              />
+            </div>
           </div>
         </div>
       </div>
