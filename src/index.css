@@ -631,12 +631,14 @@ textarea {
 
 .dash-overview-hero__projection-value {
   font-family: var(--font-mono);
-  font-size: clamp(0.78rem, 3.2vw, 1.35rem);
+  font-size: clamp(0.92rem, 3.6vw, 1.35rem);
   font-weight: 600;
-  line-height: 1.1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.2;
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: break-word;
+  word-break: normal;
+  max-width: 100%;
 }
 
 .dash-overview-hero__projection--income .dash-overview-hero__projection-value {
@@ -704,7 +706,11 @@ textarea {
   }
 
   .dash-balance-value {
-    font-size: clamp(1.05rem, 5.2vw, 1.35rem);
+    font-size: clamp(1.1rem, 5.4vw, 1.4rem);
+  }
+
+  .dash-overview-hero__projection-value {
+    font-size: clamp(0.95rem, 4.2vw, 1.2rem);
   }
 }
 
@@ -717,13 +723,15 @@ textarea {
   }
 
   .dash-overview-hero__balance {
-    flex: 1 1 58%;
+    flex: 1 1 55%;
+    min-width: 0;
   }
 
   .dash-overview-hero__projection {
-    flex: 0 1 42%;
-    max-width: 42%;
+    flex: 1 1 45%;
+    max-width: none;
     width: auto;
+    min-width: 0;
     padding: 12px 32px 12px 14px;
     gap: 4px;
   }
@@ -735,7 +743,7 @@ textarea {
   }
 
   .dash-overview-hero__projection-hint {
-    white-space: nowrap;
+    white-space: normal;
     display: block;
     -webkit-line-clamp: unset;
   }
@@ -814,6 +822,7 @@ textarea {
   margin: 0;
   min-width: 0;
   max-width: 100%;
+  width: 100%;
 }
 
 .dash-balance-grid__actions {
@@ -828,13 +837,14 @@ textarea {
 
 .dash-balance-value {
   font-family: var(--font-mono);
-  font-size: clamp(1rem, 4.8vw, 1.625rem);
+  font-size: clamp(1.1rem, 5vw, 1.625rem);
   font-weight: 600;
-  line-height: 1.05;
+  line-height: 1.2;
   letter-spacing: -0.02em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: break-word;
+  word-break: normal;
   max-width: 100%;
 }
 
