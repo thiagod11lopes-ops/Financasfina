@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useFinance } from "../context/FinanceContext";
 import { formatBRL, parseMoney } from "../utils/format";
 import { buildImportRows, rowMatchesExisting } from "../statementImport/matchMovements";
+import { STATEMENT_IMAGE_ACCEPT, isStatementImageFile } from "../statementImport/imageFile";
 import { parseStatementText } from "../statementImport/parseStatementText";
 import { runStatementOcr } from "../statementImport/runStatementOcr";
 import type {
@@ -231,7 +232,7 @@ export function StatementImportModal({
   const onFile = useCallback(
     (file: File | null) => {
       if (!file) return;
-      if (!file.type.startsWith("image/")) {
+      if (!isStatementImageFile(file)) {
         setStatus("error");
         setStatusMsg("Envie uma imagem (PNG, JPG ou similar).");
         return;
@@ -480,7 +481,7 @@ export function StatementImportModal({
                 id={fileInputId}
                 ref={fileRef}
                 type="file"
-                accept="image/*"
+                accept={STATEMENT_IMAGE_ACCEPT}
                 className="sr-only"
                 onChange={(e) => {
                   onFile(e.target.files?.[0] ?? null);

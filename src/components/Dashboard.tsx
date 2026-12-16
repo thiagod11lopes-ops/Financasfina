@@ -42,6 +42,7 @@ import {
 } from "./Icons";
 import { MovementSuccessModal, type MovementSuccessKind } from "./MovementSuccessModal";
 import { MonthYearPickerModal } from "./MonthYearPickerModal";
+import { STATEMENT_IMAGE_ACCEPT, isStatementImageFile } from "../statementImport/imageFile";
 import { StatementImportModal } from "./StatementImportModal";
 import {
   DASH_TABS_SYNC_EVENT,
@@ -651,7 +652,7 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
               <input
                 ref={statementFileRef}
                 type="file"
-                accept="image/*"
+                accept={STATEMENT_IMAGE_ACCEPT}
                 className="sr-only"
                 aria-hidden
                 tabIndex={-1}
@@ -659,7 +660,7 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
                   const file = e.target.files?.[0] ?? null;
                   e.target.value = "";
                   if (!file) return;
-                  if (!file.type.startsWith("image/")) return;
+                  if (!isStatementImageFile(file)) return;
                   setStatementSourceFile(file);
                   setStatementImportOpen(true);
                 }}
