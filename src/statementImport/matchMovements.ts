@@ -55,8 +55,51 @@ export function defaultDestination(line: ParsedStatementLine, state: AppState): 
 type LaunchHit = {
   id: string;
   date: string;
+  title: string;
   source: "movement" | "spend" | "market" | "fuel";
 };
+
+const GENERIC_TITLE_WORDS = new Set([
+  "compra",
+  "debito",
+  "credito",
+  "pix",
+  "enviado",
+  "recebido",
+  "pagamento",
+  "transferencia",
+  "gasto",
+  "lancamento",
+  "conta",
+  "fixa",
+  "variavel",
+  "recorrente",
+  "loja",
+  "mercado",
+  "supermercado",
+  "posto",
+]);
+
+function titleTokens(value: string): string[] {
+  return normalizeTitle(value)
+    .split(" ")
+    .filter((t) => t.length >= 3 && !/^\d+$/.test(t) && !GENERIC_TITLE_WORDS.has(t));
+}
+
+/**
+ * Mesmo estabelecimento: um título contém o outro, ou partilham uma palavra
+ * relevante (ex.: "Assai Atacad" e "Assai Atacadista").
+ */
+export function sameEstablishment(a: string, b: string): boolean {
+  const na = normalizeTitle(a);
+  const nb = normalizeTitle(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  if (na.length >= 4 && nb.length >= 4 && (na.includes(nb) || nb.includes(na))) return true;
+  const ta = titleTokens(a);
+  const tb = new Set(titleTokens(b));
+  return ta.some((t) => tb.has(t));
+}
 
 /** Índice por valor absoluto (e secundário por data+valor). */
 function buildLaunchIndexes(state: AppState): {
@@ -68,8 +111,7 @@ function buildLaunchIndexes(state: AppState): {
 
   const push = (date: string, amount: number, hit: Omit<LaunchHit, "date">) => {
     if (!(amount > 0)) return;
-    const full: LaunchHit = { ...hit, date: date || "" };
-    const aKey = amountKey(amount);
+    const full: LaunchHit = { ...hit, date: date || "" };    const aKey = amountKey(amount);
     const aList = byAmount.get(aKey) ?? [];
     aList.push(full);
     byAmount.set(aKey, aList);
@@ -83,23 +125,23 @@ function buildLaunchIndexes(state: AppState): {
   };
 
   for (const m of state.movements) {
-    push(m.date, m.amount, { id: m.id, source: "movement" });
+    push(m.date, m.amount, { id: m.id, title: m.title, source: "movement" });
   }
   for (const acc of state.variableAccounts) {
     for (const s of acc.spends ?? []) {
-      push(s.date, s.amount, { id: s.id, source: "spend" });
+      push(s.date, s.amount, { id: s.id, title: s.title || acc.name, source: "spend" });
     }
   }
   for (const acc of state.recurringAccounts) {
     for (const s of acc.spends ?? []) {
-      push(s.date, s.amount, { id: s.id, source: "spend" });
+      push(s.date, s.amount, { id: s.id, title: s.title || acc.name, source: "spend" });
     }
   }
   for (const s of state.supermarket) {
-    push(s.date, s.amount, { id: s.id, source: "market" });
+    push(s.date, s.amount, { id: s.id, title: s.store ?? "Mercado", source: "market" });
   }
   for (const f of state.fuel) {
-    push(f.date, f.total, { id: f.id, source: "fuel" });
+    push(f.date, f.total, { id: f.id, title: f.station ?? "Combustível", source: "fuel" });
   }
   return { byAmount, byDateAmount };
 }
@@ -111,13 +153,17 @@ function removeHit(list: LaunchHit[] | undefined, hit: LaunchHit): void {
 }
 
 /**
- * Preferência: mesma data + valor. Se não houver, basta o mesmo valor.
+ * 1) Mesma data + valor → já lançado.
+ * 2) Mesmo valor em outra data → só conta como repetido se o estabelecimento for
+ *    diferente (descrição que o usuário escreveu). Mesmo estabelecimento em outra
+ *    data é um lançamento NOVO.
  * Cada lançamento existente só pode casar com uma linha do extrato.
  */
 function takeHit(
   indexes: ReturnType<typeof buildLaunchIndexes>,
   date: string,
   amount: number,
+  title: string,
 ): LaunchHit | undefined {
   if (!(amount > 0)) return undefined;
   const aKey = amountKey(amount);
@@ -134,7 +180,12 @@ function takeHit(
 
   const byValue = indexes.byAmount.get(aKey);
   if (!byValue || byValue.length === 0) return undefined;
-  const hit = byValue.shift()!;
+
+  const idx = byValue.findIndex(
+    (h) => h.date !== date && !sameEstablishment(h.title, title),
+  );
+  if (idx < 0) return undefined;
+  const [hit] = byValue.splice(idx, 1);
   if (hit.date) {
     removeHit(indexes.byDateAmount.get(`${hit.date}|${aKey}`), hit);
   }
@@ -154,7 +205,7 @@ export function buildImportRows(lines: ParsedStatementLine[], state: AppState): 
   const indexes = buildLaunchIndexes(state);
 
   return lines.map((line) => {
-    const hit = takeHit(indexes, line.date, line.amount);
+    const hit = takeHit(indexes, line.date, line.amount, line.title);
     const already = Boolean(hit);
     const matched =
       hit?.source === "movement" ? findMovementById(state.movements, hit.id) : undefined;
@@ -169,28 +220,42 @@ export function buildImportRows(lines: ParsedStatementLine[], state: AppState): 
   });
 }
 
-/** Recalcula “já lançado” após o utilizador editar data/valor — basta o valor. */
-export function rowMatchesExisting(_date: string, amount: number, state: AppState): boolean {
+/**
+ * Recalcula “já lançado” após editar data/valor/descrição.
+ * Mesma data + valor = já lançado; outra data só se o estabelecimento for diferente.
+ */
+export function rowMatchesExisting(
+  date: string,
+  amount: number,
+  title: string,
+  state: AppState,
+): boolean {
   if (!(amount > 0)) return false;
 
+  const check = (entryDate: string, entryAmount: number, entryTitle: string): boolean => {
+    if (!amountsEqual(entryAmount, amount)) return false;
+    if (entryDate === date) return true;
+    return !sameEstablishment(entryTitle, title);
+  };
+
   for (const m of state.movements) {
-    if (amountsEqual(m.amount, amount)) return true;
+    if (check(m.date, m.amount, m.title)) return true;
   }
   for (const acc of state.variableAccounts) {
     for (const s of acc.spends ?? []) {
-      if (amountsEqual(s.amount, amount)) return true;
+      if (check(s.date, s.amount, s.title || acc.name)) return true;
     }
   }
   for (const acc of state.recurringAccounts) {
     for (const s of acc.spends ?? []) {
-      if (amountsEqual(s.amount, amount)) return true;
+      if (check(s.date, s.amount, s.title || acc.name)) return true;
     }
   }
   for (const s of state.supermarket) {
-    if (amountsEqual(s.amount, amount)) return true;
+    if (check(s.date, s.amount, s.store ?? "Mercado")) return true;
   }
   for (const f of state.fuel) {
-    if (amountsEqual(f.total, amount)) return true;
+    if (check(f.date, f.total, f.station ?? "Combustível")) return true;
   }
   return false;
 }

@@ -286,8 +286,8 @@ export function StatementImportModal({
       prev.map((r) => {
         if (r.id !== id) return r;
         const next = { ...r, ...patch };
-        if ("date" in patch || "amount" in patch) {
-          next.alreadyLaunched = rowMatchesExisting(next.date, next.amount, state);
+        if ("date" in patch || "amount" in patch || "title" in patch) {
+          next.alreadyLaunched = rowMatchesExisting(next.date, next.amount, next.title, state);
         }
         return next;
       }),
