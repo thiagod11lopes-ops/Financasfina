@@ -11,6 +11,7 @@ import {
 import type { User } from "firebase/auth";
 import {
   doc,
+  getDoc,
   getDocFromServer,
   getFirestore,
   increment,
@@ -24,8 +25,10 @@ import {
   emptyFinanceState,
   isAppStateEmpty,
   normalizeFinancePayload,
+  readCloudMirror,
   readPendingCloudEnvelope,
   readPendingCloudPayload,
+  writeCloudMirror,
   writePendingCloudPayload,
 } from "../finance/cloudPersist";
 import { firestoreTimestampMs } from "../firebase/firestoreTime";
@@ -76,7 +79,8 @@ function loadState(): AppState {
 }
 
 function clearAllDomainMemory(opts?: { wipeCloudMirrors?: boolean }): void {
-  clearLocalAppData();
+  // Em logout/wipe: apaga também pending/mirror. Em hidratação: preserva rascunhos da nuvem.
+  clearLocalAppData({ wipeCloudDrafts: Boolean(opts?.wipeCloudMirrors) });
   if (!opts?.wipeCloudMirrors) return;
   clearAgendaMemory();
   clearTasksMemory();
@@ -95,6 +99,7 @@ function clearAllDomainMemory(opts?: { wipeCloudMirrors?: boolean }): void {
 type FinanceContextValue = {
   state: AppState;
   addMovement: (m: Omit<Movement, "id">) => string;
+  updateMovement: (id: string, patch: Partial<Omit<Movement, "id">>) => void;
   removeMovement: (id: string) => void;
   addFixedAccount: (a: Omit<FixedAccount, "id">) => void;
   updateFixedAccount: (id: string, patch: Partial<FixedAccount>) => void;
@@ -269,6 +274,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         }
 
         writePendingCloudPayload(uid, payload);
+        writeCloudMirror(uid, payload);
         await setDoc(
           ref,
           {
@@ -286,6 +292,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         dirtyRef.current = false;
         localEntityBirthRef.current.clear();
         clearPendingCloudPayload(uid);
+        writeCloudMirror(uid, payload);
       } catch (err) {
         console.error("[Finanças Firestore persist]", err);
         persistQueuedRef.current = true;
@@ -324,8 +331,16 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     const uid = fbUser.uid;
     setCloudSessionActive(true);
     clearAllDomainMemory();
-    stateRef.current = emptyFinanceState();
-    setState(emptyFinanceState());
+    // Mostra logo pending/espelho enquanto a nuvem responde (evita “dados sumiram” com quota).
+    const warmLocal = readPendingCloudPayload(uid) ?? readCloudMirror(uid);
+    if (warmLocal && !isAppStateEmpty(warmLocal)) {
+      skipNextFinancePersistRef.current = true;
+      stateRef.current = warmLocal;
+      setState(warmLocal);
+    } else {
+      stateRef.current = emptyFinanceState();
+      setState(emptyFinanceState());
+    }
 
     const app = getFirebaseApp();
     if (!app) return;
@@ -344,6 +359,11 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       if (!opts?.force && remoteWriteSeq < lastPayloadWriteSeqRef.current) return;
 
       const remote = reviveAppStateFromUnknown(data.payload);
+      // Nunca trocar dados locais por payload remoto vazio (ex.: cache/quota estranhos).
+      if (isAppStateEmpty(remote) && !isAppStateEmpty(stateRef.current) && !allowEmptyCloudWriteRef.current) {
+        hydratedUidRef.current = uid;
+        return;
+      }
       const remoteJson = JSON.stringify(remote);
       if (!opts?.force && remoteJson === JSON.stringify(stateRef.current)) {
         lastPayloadWriteSeqRef.current = Math.max(lastPayloadWriteSeqRef.current, remoteWriteSeq);
@@ -358,18 +378,50 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       stateRef.current = remote;
       setState(remote);
       hydratedUidRef.current = uid;
+      if (!isAppStateEmpty(remote)) writeCloudMirror(uid, remote);
     };
 
-    const unsub = onSnapshot(
-      ref,
-      (snap) => {
-        if (!alive || !snap.exists()) return;
-        applyPayload(snap.data() as Record<string, unknown>);
-      },
-      (err) => console.error("[Finanças Firestore]", err),
-    );
+    const restoreLocalFallback = () => {
+      const pending = readPendingCloudPayload(uid);
+      const mirror = readCloudMirror(uid);
+      const local = pending ?? mirror;
+      if (!local || isAppStateEmpty(local)) return false;
+      skipNextFinancePersistRef.current = true;
+      dirtyRef.current = true;
+      stateRef.current = local;
+      setState(local);
+      hydratedUidRef.current = uid;
+      writeCloudMirror(uid, local);
+      return true;
+    };
 
-    void (async () => {
+    let unsub: (() => void) | null = null;
+    let resubTimer: ReturnType<typeof window.setTimeout> | null = null;
+
+    const attachSnapshot = () => {
+      if (!alive) return;
+      unsub?.();
+      unsub = onSnapshot(
+        ref,
+        (snap) => {
+          if (!alive || !snap.exists()) return;
+          applyPayload(snap.data() as Record<string, unknown>);
+        },
+        (err) => {
+          console.error("[Finanças Firestore]", err);
+          // Após quota/rede: tenta voltar a ouvir (Blaze / cota a recuperar).
+          if (!alive) return;
+          if (resubTimer != null) window.clearTimeout(resubTimer);
+          resubTimer = window.setTimeout(() => {
+            resubTimer = null;
+            if (alive) attachSnapshot();
+          }, 8000);
+        },
+      );
+    };
+    attachSnapshot();
+
+    const hydrateFromServer = async (attempt = 0): Promise<void> => {
       try {
         const serverSnap = await getDocFromServer(ref);
         if (!alive) return;
@@ -382,6 +434,11 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             hydratedUidRef.current = uid;
           }
 
+          // Se a nuvem veio vazia (ou falhou em aplicar), tenta pending/espelho local.
+          if (isAppStateEmpty(stateRef.current)) {
+            restoreLocalFallback();
+          }
+
           const pendingEnv = readPendingCloudEnvelope(uid);
           const remoteMs = Math.max(
             firestoreTimestampMs(data.payloadUpdatedAt),
@@ -390,6 +447,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           // Rascunho local mais recente que a nuvem (ex.: app fechado a meio do sync).
           if (
             pendingEnv &&
+            !isAppStateEmpty(pendingEnv.state) &&
             (isAppStateEmpty(stateRef.current) || pendingEnv.savedAt >= remoteMs) &&
             JSON.stringify(pendingEnv.state) !== JSON.stringify(stateRef.current)
           ) {
@@ -399,6 +457,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             stateRef.current = pending;
             setState(pending);
             hydratedUidRef.current = uid;
+            writeCloudMirror(uid, pending);
             void setDoc(
               ref,
               {
@@ -418,24 +477,27 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           } else if (pendingEnv && pendingEnv.savedAt < remoteMs) {
             clearPendingCloudPayload(uid);
           }
+          hydratedUidRef.current = uid;
           return;
         }
 
-        const pending = readPendingCloudPayload(uid);
+        const pending = readPendingCloudPayload(uid) ?? readCloudMirror(uid);
         const next = pending ?? emptyFinanceState();
         try {
-          await setDoc(
-            ref,
-            {
-              version: 1,
-              payload: normalizeFinancePayload(next),
-              updatedAt: serverTimestamp(),
-              payloadUpdatedAt: serverTimestamp(),
-              payloadWriteSeq: increment(1),
-            },
-            { merge: true },
-          );
-          if (pending) clearPendingCloudPayload(uid);
+          if (!isAppStateEmpty(next)) {
+            await setDoc(
+              ref,
+              {
+                version: 1,
+                payload: normalizeFinancePayload(next),
+                updatedAt: serverTimestamp(),
+                payloadUpdatedAt: serverTimestamp(),
+                payloadWriteSeq: increment(1),
+              },
+              { merge: true },
+            );
+            clearPendingCloudPayload(uid);
+          }
         } catch (err) {
           console.error("[Finanças Firestore bootstrap]", err);
         }
@@ -447,23 +509,43 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         stateRef.current = next;
         setState(next);
         hydratedUidRef.current = uid;
+        if (!isAppStateEmpty(next)) writeCloudMirror(uid, next);
       } catch (e) {
         console.warn("[Finanças] hidratação inicial", e);
         if (!alive) return;
-        const pending = readPendingCloudPayload(uid);
-        if (pending) {
-          skipNextFinancePersistRef.current = true;
-          stateRef.current = pending;
-          setState(pending);
-          dirtyRef.current = true;
+        // Quota / rede: tenta cache do Firestore e depois espelho/pending local.
+        try {
+          const cached = await getDoc(ref);
+          if (alive && cached.exists()) {
+            applyPayload(cached.data() as Record<string, unknown>, { force: true });
+          }
+        } catch (cacheErr) {
+          console.warn("[Finanças] cache Firestore", cacheErr);
         }
-        hydratedUidRef.current = uid;
+        if (alive && isAppStateEmpty(stateRef.current)) {
+          restoreLocalFallback();
+        }
+        // Só marca hidratado se já temos dados OU esgotámos retries (evita bloquear pulls).
+        if (!isAppStateEmpty(stateRef.current) || attempt >= 5) {
+          hydratedUidRef.current = uid;
+        }
+        if (alive && isAppStateEmpty(stateRef.current) && attempt < 8) {
+          const delay = Math.min(60_000, 3000 * 2 ** attempt);
+          window.setTimeout(() => {
+            if (alive && isAppStateEmpty(stateRef.current)) {
+              void hydrateFromServer(attempt + 1);
+            }
+          }, delay);
+        }
       }
-    })();
+    };
+
+    void hydrateFromServer(0);
 
     return () => {
       alive = false;
-      unsub();
+      if (resubTimer != null) window.clearTimeout(resubTimer);
+      unsub?.();
     };
   }, [fbConfigured, authReady, fbUser?.uid]);
 
@@ -494,30 +576,41 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     const ref = doc(db, "userFinances", fbUser.uid);
     let cancelled = false;
     const pullFromServer = () => {
-      if (dirtyRef.current || persistInFlightRef.current) return;
-      if (hydratedUidRef.current !== fbUser.uid) return;
+      const localEmpty = isAppStateEmpty(stateRef.current);
+      // Estado vazio nunca deve ficar preso por dirty (falha de quota / fallback).
+      if (localEmpty) {
+        dirtyRef.current = false;
+      } else if (dirtyRef.current || persistInFlightRef.current) {
+        return;
+      }
       void getDocFromServer(ref)
         .then((snap) => {
           if (cancelled || !snap.exists()) return;
-          if (dirtyRef.current || persistInFlightRef.current) return;
+          if (!localEmpty && (dirtyRef.current || persistInFlightRef.current)) return;
           const data = snap.data() as Record<string, unknown>;
           if (data.payload == null) return;
           const remoteWriteSeq =
             typeof data.payloadWriteSeq === "number" && Number.isFinite(data.payloadWriteSeq)
               ? data.payloadWriteSeq
               : 0;
-          if (remoteWriteSeq < lastPayloadWriteSeqRef.current) return;
+          // Com UI vazia, aceita qualquer seq remoto (recupera após Blaze/quota).
+          if (!localEmpty && remoteWriteSeq < lastPayloadWriteSeqRef.current) return;
           const remote = reviveAppStateFromUnknown(data.payload);
+          if (isAppStateEmpty(remote) && !localEmpty) return;
           const remoteJson = JSON.stringify(remote);
           if (remoteJson === JSON.stringify(stateRef.current)) {
             lastPayloadWriteSeqRef.current = Math.max(lastPayloadWriteSeqRef.current, remoteWriteSeq);
+            hydratedUidRef.current = fbUser.uid;
             return;
           }
           lastPayloadWriteSeqRef.current = Math.max(lastPayloadWriteSeqRef.current, remoteWriteSeq);
           lastPayloadRemoteJsonRef.current = remoteJson;
           skipNextFinancePersistRef.current = true;
+          dirtyRef.current = false;
           stateRef.current = remote;
           setState(remote);
+          hydratedUidRef.current = fbUser.uid;
+          if (!isAppStateEmpty(remote)) writeCloudMirror(fbUser.uid, remote);
         })
         .catch((e) => console.warn("[Finanças] pull servidor", e));
     };
@@ -587,6 +680,57 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       movements: [{ ...m, id }, ...s.movements],
     }));
     return id;
+  }, []);
+
+  const updateMovement = useCallback((id: string, patch: Partial<Omit<Movement, "id">>) => {
+    touchLocalEntity(id);
+    setState((s) => {
+      const current = s.movements.find((m) => m.id === id);
+      if (!current) return s;
+      const nextMovement: Movement = {
+        ...current,
+        ...patch,
+        id,
+        kind: patch.kind ?? current.kind,
+        amount:
+          typeof patch.amount === "number" && Number.isFinite(patch.amount)
+            ? Math.max(0, patch.amount)
+            : current.amount,
+        title: typeof patch.title === "string" ? patch.title : current.title,
+        date: typeof patch.date === "string" ? patch.date : current.date,
+      };
+      if (nextMovement.kind === "income") {
+        delete nextMovement.nature;
+      }
+
+      const syncSpend = (sp: { id: string; amount: number; title: string; date: string; linkedMovementId?: string; notes?: string }) =>
+        sp.linkedMovementId === id
+          ? {
+              ...sp,
+              amount: nextMovement.amount,
+              title: nextMovement.title,
+              date: nextMovement.date,
+            }
+          : sp;
+
+      return {
+        ...s,
+        movements: s.movements.map((m) => (m.id === id ? nextMovement : m)),
+        variableAccounts: s.variableAccounts.map((acc) => ({
+          ...acc,
+          spends: (acc.spends ?? []).map(syncSpend),
+        })),
+        recurringAccounts: s.recurringAccounts.map((acc) => ({
+          ...acc,
+          spends: (acc.spends ?? []).map(syncSpend),
+        })),
+        fixedAccounts: s.fixedAccounts.map((acc) =>
+          acc.linkedMovementId === id && typeof patch.amount === "number"
+            ? { ...acc, monthlyAmount: nextMovement.amount }
+            : acc,
+        ),
+      };
+    });
   }, []);
 
   const removeMovement = useCallback((id: string) => {
@@ -1103,6 +1247,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     () => ({
       state,
       addMovement,
+      updateMovement,
       removeMovement,
       addFixedAccount,
       updateFixedAccount,
@@ -1136,6 +1281,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     [
       state,
       addMovement,
+      updateMovement,
       removeMovement,
       addFixedAccount,
       updateFixedAccount,

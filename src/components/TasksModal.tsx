@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { monthGrid, WEEKDAY_HEADERS } from "../tasks/calendarUtils";
 import { todayYMD } from "../tasks/persist";
 import { useTasks } from "../tasks/TasksContext";
 import { formatMonthLabelPt } from "../utils/format";
+import { OPEN_TASKS_EVENT } from "../utils/notifications";
 import {
   IconCalendar,
   IconCart,
@@ -55,6 +57,22 @@ export function TasksModal() {
     return () => window.removeEventListener("keydown", onKey);
   }, [modalOpen, closeModal]);
 
+  /** Ao abrir (ou notificação): lista completa de tarefas. */
+  useEffect(() => {
+    if (!modalOpen) return;
+    setTab("tasks");
+    setSelectedDate(null);
+  }, [modalOpen]);
+
+  useEffect(() => {
+    const onOpen = () => {
+      setTab("tasks");
+      setSelectedDate(null);
+    };
+    window.addEventListener(OPEN_TASKS_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_TASKS_EVENT, onOpen);
+  }, []);
+
   const taskDates = useMemo(() => {
     const set = new Set<string>();
     for (const t of data.tasks) {
@@ -85,11 +103,6 @@ export function TasksModal() {
     });
     return list;
   }, [data.tasks]);
-
-  const filteredTasks = useMemo(() => {
-    if (!selectedDate) return sortedTasks;
-    return sortedTasks.filter((t) => t.dueDate === selectedDate);
-  }, [sortedTasks, selectedDate]);
 
   const shoppingList = useMemo(
     () => [...data.shoppingPriority].sort((a, b) => a.order - b.order),
@@ -169,8 +182,9 @@ export function TasksModal() {
   );
 
   if (!modalOpen) return null;
+  if (typeof document === "undefined" || !document.body) return null;
 
-  return (
+  return createPortal(
     <div className="modal-backdrop modal-backdrop--fullscreen tasks-modal-backdrop" role="presentation">
       <div
         className="modal-panel modal-panel--fullscreen tasks-modal"
@@ -194,7 +208,10 @@ export function TasksModal() {
             role="tab"
             aria-selected={tab === "tasks"}
             className={`tasks-modal__tab${tab === "tasks" ? " is-active" : ""}`}
-            onClick={() => setTab("tasks")}
+            onClick={() => {
+              setSelectedDate(null);
+              setTab("tasks");
+            }}
           >
             Tarefas
           </button>
@@ -347,10 +364,10 @@ export function TasksModal() {
               </form>
 
               <ul className="tasks-list">
-                {filteredTasks.length === 0 ? (
-                  <li className="tasks-empty">Nenhuma tarefa{selectedDate ? " neste dia" : ""}.</li>
+                {sortedTasks.length === 0 ? (
+                  <li className="tasks-empty">Nenhuma tarefa.</li>
                 ) : (
-                  filteredTasks.map((task) => (
+                  sortedTasks.map((task) => (
                     <li key={task.id} className={`tasks-list-item${task.completed ? " is-done" : ""}`}>
                       <label className="tasks-check">
                         <input
@@ -446,7 +463,14 @@ export function TasksModal() {
                       </li>
                     ))}
                   </ul>
-                  <button type="button" className="tasks-text-btn" onClick={() => setTab("tasks")}>
+                  <button
+                    type="button"
+                    className="tasks-text-btn"
+                    onClick={() => {
+                      setSelectedDate(null);
+                      setTab("tasks");
+                    }}
+                  >
                     Ver na lista de tarefas
                   </button>
                 </div>
@@ -523,6 +547,7 @@ export function TasksModal() {
           ) : null}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

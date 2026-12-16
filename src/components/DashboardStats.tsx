@@ -60,7 +60,7 @@ export function DashboardStats({
   variableSpendGrandTotal,
   onOpenExplain,
 }: Props) {
-  const [resumoOpen, setResumoOpen] = useState(false);
+  const [resumoOpen, setResumoOpen] = useState(true);
 
   return (
     <section className="dash-stats card" aria-label="Detalhes do mês">

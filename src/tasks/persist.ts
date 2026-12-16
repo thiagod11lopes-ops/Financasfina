@@ -93,6 +93,11 @@ export function clearTasksMemory(): void {
   memoryTasks = null;
 }
 
+/** Data local (não UTC) — evita alarme no dia errado no Brasil. */
 export function todayYMD(): string {
-  return new Date().toISOString().slice(0, 10);
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
 }

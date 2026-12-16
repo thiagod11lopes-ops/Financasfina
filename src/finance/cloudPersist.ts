@@ -3,6 +3,7 @@ import { FINANCES_EMPTY_STATE, reviveAppStateFromUnknown } from "./reviveAppStat
 import { stripUndefinedDeep } from "./stripUndefinedDeep";
 
 const PENDING_KEY_PREFIX = "financas-cloud-pending:";
+const MIRROR_KEY_PREFIX = "financas-cloud-mirror:";
 
 type PendingEnvelope = {
   savedAt: number;
@@ -135,6 +136,34 @@ export function clearPendingCloudPayload(uid: string): void {
     } catch {
       /* ignore */
     }
+  }
+}
+
+/** Último estado bom conhecido (não é apagado após sync bem-sucedido). */
+export function writeCloudMirror(uid: string, state: AppState): void {
+  const local = pendingStorage();
+  if (!local) return;
+  try {
+    if (isAppStateEmpty(state)) return;
+    const envelope: PendingEnvelope = {
+      savedAt: Date.now(),
+      state: normalizeFinancePayload(state),
+    };
+    local.setItem(MIRROR_KEY_PREFIX + uid, JSON.stringify(envelope));
+  } catch {
+    /* quota / privado */
+  }
+}
+
+export function readCloudMirror(uid: string): AppState | null {
+  try {
+    const local = pendingStorage();
+    if (!local) return null;
+    const raw = local.getItem(MIRROR_KEY_PREFIX + uid);
+    if (!raw) return null;
+    return parsePendingEnvelope(raw)?.state ?? null;
+  } catch {
+    return null;
   }
 }
 

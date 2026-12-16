@@ -29,7 +29,13 @@ const EXTRA_PENDING_KEYS = [
   "vaquinhas-cloud-pending",
 ] as const;
 
-export function clearLocalAppData(): void {
+/**
+ * Limpa espelhos offline do domínio.
+ * Por omissão **preserva** rascunhos/espelhos da nuvem (`financas-cloud-pending:` / `financas-cloud-mirror:`),
+ * para não apagar dados quando a hidratação falha (ex.: quota Firestore).
+ * Use `wipeCloudDrafts: true` só em logout / reset total.
+ */
+export function clearLocalAppData(opts?: { wipeCloudDrafts?: boolean }): void {
   if (typeof window === "undefined") return;
   for (const key of LOCAL_APP_DATA_KEYS) {
     try {
@@ -50,24 +56,19 @@ export function clearLocalAppData(): void {
       /* ignore */
     }
   }
-  try {
-    const toRemove: string[] = [];
-    for (let i = 0; i < window.localStorage.length; i++) {
-      const key = window.localStorage.key(i);
-      if (key && key.startsWith("financas-cloud-pending:")) toRemove.push(key);
+  if (!opts?.wipeCloudDrafts) return;
+
+  const prefixes = ["financas-cloud-pending:", "financas-cloud-mirror:"];
+  for (const store of [window.localStorage, window.sessionStorage]) {
+    try {
+      const toRemove: string[] = [];
+      for (let i = 0; i < store.length; i++) {
+        const key = store.key(i);
+        if (key && prefixes.some((p) => key.startsWith(p))) toRemove.push(key);
+      }
+      for (const key of toRemove) store.removeItem(key);
+    } catch {
+      /* ignore */
     }
-    for (const key of toRemove) window.localStorage.removeItem(key);
-  } catch {
-    /* ignore */
-  }
-  try {
-    const toRemove: string[] = [];
-    for (let i = 0; i < window.sessionStorage.length; i++) {
-      const key = window.sessionStorage.key(i);
-      if (key && key.startsWith("financas-cloud-pending:")) toRemove.push(key);
-    }
-    for (const key of toRemove) window.sessionStorage.removeItem(key);
-  } catch {
-    /* ignore */
   }
 }

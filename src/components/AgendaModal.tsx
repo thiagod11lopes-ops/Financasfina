@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import type { AgendaData, AgendaFamilyTask, AgendaReminder } from "../agenda/types";
 import { loadAgenda, newId, saveAgenda } from "../agenda/persist";
 import { AGENDA_CLOUD_SYNC_EVENT, useUserDocCloud } from "../firebase/userDocCloud";
@@ -576,10 +577,11 @@ export function AgendaModal({ open, onClose }: Props) {
   }, [data.familyWeekTasks, weekSlotDetailModal]);
 
   if (!open) return null;
+  if (typeof document === "undefined" || !document.body) return null;
 
-  return (
+  return createPortal(
     <>
-    <div className="modal-backdrop modal-backdrop--fullscreen" role="presentation" onClick={closeAll}>
+    <div className="modal-backdrop modal-backdrop--fullscreen agenda-modal-backdrop" role="presentation" onClick={closeAll}>
       <div
         className="modal-panel modal-panel--fullscreen agenda-modal"
         role="dialog"
@@ -1419,6 +1421,7 @@ export function AgendaModal({ open, onClose }: Props) {
         </div>
       </div>
     ) : null}
-    </>
+    </>,
+    document.body,
   );
 }

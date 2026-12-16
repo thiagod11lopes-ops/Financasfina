@@ -12,7 +12,6 @@ import {
   sumVariableBudgetLimitsTotal,
   variableSpendTitleForDate,
 } from "../utils/format";
-import { AgendaModal } from "./AgendaModal";
 import { DashboardExplainModal } from "./DashboardExplainModal";
 import type { DashboardMetricKey } from "./dashboardMetricExplain";
 import { DashboardStats } from "./DashboardStats";
@@ -33,19 +32,17 @@ import {
   type ExpenseAccountOption,
   type ExpenseAccountTarget,
 } from "./expenseAccountPicker";
-import { useTasks } from "../tasks/TasksContext";
 import {
-  IconAgenda,
   IconChevronLeft,
   IconChevronRight,
+  IconImage,
   IconInfo,
-  IconMore,
   IconPlus,
-  IconTasks,
   IconX,
 } from "./Icons";
 import { MovementSuccessModal, type MovementSuccessKind } from "./MovementSuccessModal";
 import { MonthYearPickerModal } from "./MonthYearPickerModal";
+import { StatementImportModal } from "./StatementImportModal";
 import {
   DASH_TABS_SYNC_EVENT,
   loadDashboardTabs,
@@ -82,7 +79,6 @@ function entryDateForMonth(ym: string): string {
 
 export function Dashboard({ visible = true }: { visible?: boolean }) {
   const cloud = useUserDocCloud();
-  const { openModal: openTasksModal } = useTasks();
   const {
     state,
     bootstrapNewMonth,
@@ -100,11 +96,11 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
   const [activeKey, setActiveKey] = useState<string>(() => monthKey(new Date()));
   const [newMonth, setNewMonth] = useState(() => monthKey(new Date()));
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
-  const [agendaOpen, setAgendaOpen] = useState(false);
-  const moreWrapRef = useRef<HTMLDivElement | null>(null);
   const [balanceModalKind, setBalanceModalKind] = useState<null | "income" | "expense">(null);
   const [launchOpen, setLaunchOpen] = useState(false);
+  const [statementImportOpen, setStatementImportOpen] = useState(false);
+  const [statementSourceFile, setStatementSourceFile] = useState<File | null>(null);
+  const statementFileRef = useRef<HTMLInputElement | null>(null);
   const [explainMetric, setExplainMetric] = useState<DashboardMetricKey | null>(null);
   const [addAmount, setAddAmount] = useState("");
   const [addDesc, setAddDesc] = useState("");
@@ -197,32 +193,15 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
   useEffect(() => {
     if (visible) return;
     setPickerOpen(false);
-    setMoreOpen(false);
-    setAgendaOpen(false);
     setLaunchOpen(false);
+    setStatementImportOpen(false);
+    setStatementSourceFile(null);
     setBalanceModalKind(null);
     setFixedAmountPrompt(null);
     setBudgetLimitPrompt(null);
     setMovementSuccess(null);
     setExplainMetric(null);
   }, [visible]);
-
-  useEffect(() => {
-    if (!moreOpen) return;
-    const onDoc = (e: MouseEvent) => {
-      const el = moreWrapRef.current;
-      if (el && !el.contains(e.target as Node)) setMoreOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMoreOpen(false);
-    };
-    document.addEventListener("mousedown", onDoc);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDoc);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [moreOpen]);
 
   /** Evita gravar só o mês atual na nuvem antes de receber abas/dados do Firebase. */
   const allowTabsCloudPushRef = useRef(false);
@@ -332,6 +311,19 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
     setBalanceModalKind(kind);
   }, []);
 
+  const consumeStatementSourceFile = useCallback(() => {
+    setStatementSourceFile(null);
+  }, []);
+
+  const closeStatementImport = useCallback(() => {
+    setStatementImportOpen(false);
+    setStatementSourceFile(null);
+  }, []);
+
+  const onStatementImported = useCallback(() => {
+    setMovementSuccess("expense");
+  }, []);
+
   const applyNewMonth = useCallback(
     (ym: string) => {
       if (!/^\d{4}-\d{2}$/.test(ym)) return;
@@ -347,10 +339,6 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
     },
     [tabs, bootstrapNewMonth],
   );
-
-  const removeTab = useCallback((ym: string) => {
-    setTabs((prev) => (prev.length <= 1 ? prev : prev.filter((t) => t !== ym)));
-  }, []);
 
   const goPrevMonth = useCallback(() => {
     if (tabs.length <= 1) return;
@@ -592,10 +580,7 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
           <button
             type="button"
             className="dashboard-month-select"
-            onClick={() => {
-              setMoreOpen(false);
-              setPickerOpen(true);
-            }}
+            onClick={() => setPickerOpen(true)}
             aria-label={`Mês ${formatMonthLabelPt(activeKey)}. Toque para escolher ou adicionar mês`}
           >
             <span className="dashboard-month-current">
@@ -604,61 +589,6 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
             </span>
             <span className="dashboard-month-select__hint">Trocar mês</span>
           </button>
-          <div className="dashboard-month-more-wrap" ref={moreWrapRef}>
-            <button
-              type="button"
-              className={`dashboard-month-more-btn${moreOpen ? " is-open" : ""}`}
-              onClick={() => setMoreOpen((o) => !o)}
-              aria-label="Mais opções"
-              aria-expanded={moreOpen}
-              aria-haspopup="menu"
-              title="Mais"
-            >
-              <IconMore aria-hidden />
-            </button>
-            {moreOpen ? (
-              <div className="dashboard-month-more-menu" role="menu">
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="dashboard-month-more-item"
-                  onClick={() => {
-                    setMoreOpen(false);
-                    setAgendaOpen(true);
-                  }}
-                >
-                  <IconAgenda aria-hidden />
-                  <span>Agenda familiar</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="dashboard-month-more-item"
-                  onClick={() => {
-                    setMoreOpen(false);
-                    openTasksModal();
-                  }}
-                >
-                  <IconTasks aria-hidden />
-                  <span>Tarefas</span>
-                </button>
-                {multi ? (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="dashboard-month-more-item dashboard-month-more-item--danger"
-                    onClick={() => {
-                      setMoreOpen(false);
-                      removeTab(activeKey);
-                    }}
-                  >
-                    <IconX aria-hidden />
-                    <span>Remover {formatMonthLabelPt(activeKey)}</span>
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
           {multi ? (
             <button
               type="button"
@@ -679,8 +609,6 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
         onClose={() => setPickerOpen(false)}
         onConfirm={applyNewMonth}
       />
-
-      <AgendaModal open={agendaOpen} onClose={() => setAgendaOpen(false)} />
 
       <section
         id="dash-panel"
@@ -709,16 +637,49 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
                 <IconInfo />
               </span>
             </button>
-            <button
-              type="button"
-              className="dash-balance-launch-btn"
-              onClick={() => setLaunchOpen(true)}
-              aria-label="Lançar entrada ou gasto"
-              title="Lançar"
-            >
-              <IconPlus aria-hidden />
-              <span>Lançar</span>
-            </button>
+            <div className="dash-balance-launch-row">
+              <button
+                type="button"
+                className="dash-balance-launch-btn"
+                onClick={() => setLaunchOpen(true)}
+                aria-label="Lançar entrada ou gasto"
+                title="Lançar"
+              >
+                <IconPlus aria-hidden />
+                <span>Lançar</span>
+              </button>
+              <input
+                ref={statementFileRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="sr-only"
+                aria-hidden
+                tabIndex={-1}
+                onChange={(e) => {
+                  const file = e.target.files?.[0] ?? null;
+                  e.target.value = "";
+                  if (!file) return;
+                  if (!file.type.startsWith("image/")) return;
+                  setStatementSourceFile(file);
+                  setStatementImportOpen(true);
+                }}
+              />
+              <button
+                type="button"
+                className="dash-balance-statement-btn"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  statementFileRef.current?.click();
+                }}
+                aria-label="Importar extrato por imagem"
+                title="Importar extrato"
+              >
+                <IconImage aria-hidden />
+                <span>Importar</span>
+              </button>
+            </div>
           </div>
         </div>
         <button
@@ -847,6 +808,14 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
         onOpenExplain={setExplainMetric}
       />
 
+      <StatementImportModal
+        open={statementImportOpen}
+        sourceFile={statementSourceFile}
+        onSourceFileConsumed={consumeStatementSourceFile}
+        onClose={closeStatementImport}
+        onImported={onStatementImported}
+      />
+
       {launchOpen ? (
         <div className="modal-backdrop dash-launch-backdrop" role="presentation">
           <div
@@ -883,6 +852,16 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
                 onClick={() => openLaunch("expense")}
               >
                 Gasto
+              </button>
+              <button
+                type="button"
+                className="dash-launch-choice dash-launch-choice--import"
+                onClick={() => {
+                  setLaunchOpen(false);
+                  statementFileRef.current?.click();
+                }}
+              >
+                Importar extrato
               </button>
             </div>
           </div>

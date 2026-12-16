@@ -291,7 +291,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await signOut(auth);
       clearGoogleRedirectPending();
-      clearLocalAppData();
+      clearLocalAppData({ wipeCloudDrafts: true });
       setCloudSessionActive(false);
       setUser(null);
     } catch (e) {

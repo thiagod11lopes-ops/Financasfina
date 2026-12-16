@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { BottomNav, type BottomTabId, type TabId } from "./components/BottomNav";
 import { AppTopBar } from "./components/AppTopBar";
 import { Dashboard } from "./components/Dashboard";
@@ -7,7 +7,6 @@ import { AccountsView } from "./components/AccountsView";
 import { FutureIncomesView } from "./components/FutureIncomesView";
 import { PatrimonyView } from "./components/PatrimonyView";
 import { SettingsView } from "./components/SettingsView";
-import { CloudSyncBadge } from "./components/CloudSyncBadge";
 import { TaskAlarmBanner } from "./components/TaskAlarmBanner";
 import { TasksModal } from "./components/TasksModal";
 import {
@@ -17,6 +16,7 @@ import {
 import { useFinance } from "./context/FinanceContext";
 import { ShoppingListApp } from "./shoppingList/ShoppingListApp";
 import { VaquinhasApp } from "./vaquinhas/VaquinhasApp";
+import { OPEN_TASKS_EVENT } from "./utils/notifications";
 
 function toBottomTab(tab: TabId): BottomTabId | null {
   if (tab === "settings") return null;
@@ -60,10 +60,20 @@ function FinancasShell() {
     refreshFinanceFromCloud();
   }, [tab, refreshFinanceFromCloud]);
 
+  /** Notificação / banner: sai do Início ao abrir tarefas. */
+  const leaveHomeForTasks = useCallback(() => {
+    if (tab === "home") setTab("flow");
+  }, [tab]);
+
+  useEffect(() => {
+    const onOpen = () => leaveHomeForTasks();
+    window.addEventListener(OPEN_TASKS_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_TASKS_EVENT, onOpen);
+  }, [leaveHomeForTasks]);
+
   return (
     <>
-      <CloudSyncBadge />
-      <TaskAlarmBanner />
+      <TaskAlarmBanner onOpenTasks={leaveHomeForTasks} />
       <TasksModal />
       <main className="app-shell">
         <AppTopBar activeTab={tab} onNavigate={setTab} />

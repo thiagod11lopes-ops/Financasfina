@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useFinance } from "../context/FinanceContext";
-import type { MovementKind } from "../types";
-import { formatBRL, formatShortDate } from "../utils/format";
-import { IconSearch, IconTrash } from "./Icons";
+import type { ExpenseNature, Movement, MovementKind } from "../types";
+import { formatBRL, formatShortDate, parseMoney } from "../utils/format";
+import { IconEdit, IconSearch, IconTrash, IconX } from "./Icons";
+import { USERS_ALL_OPTION, USERS_SYNC_EVENT, loadUsers } from "../users";
 
 type KindFilter = "all" | MovementKind;
 
@@ -16,9 +17,42 @@ function matchesSearchQuery(title: string, dateIso: string, query: string): bool
 }
 
 export function MovementsView() {
-  const { state, removeMovement } = useFinance();
+  const { state, removeMovement, updateMovement } = useFinance();
   const [kindFilter, setKindFilter] = useState<KindFilter>("all");
   const [search, setSearch] = useState("");
+  const [editing, setEditing] = useState<Movement | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editAmount, setEditAmount] = useState("");
+  const [editDate, setEditDate] = useState("");
+  const [editKind, setEditKind] = useState<MovementKind>("expense");
+  const [editNature, setEditNature] = useState<ExpenseNature | "">("");
+  const [editResponsible, setEditResponsible] = useState(USERS_ALL_OPTION);
+  const [users, setUsers] = useState<string[]>(() => loadUsers());
+
+  useEffect(() => {
+    const sync = () => setUsers(loadUsers());
+    window.addEventListener(USERS_SYNC_EVENT, sync);
+    return () => window.removeEventListener(USERS_SYNC_EVENT, sync);
+  }, []);
+
+  useEffect(() => {
+    if (!editing) return;
+    setEditTitle(editing.title);
+    setEditAmount(String(editing.amount).replace(".", ","));
+    setEditDate(editing.date);
+    setEditKind(editing.kind);
+    setEditNature(editing.nature ?? "");
+    setEditResponsible(editing.responsible || USERS_ALL_OPTION);
+  }, [editing]);
+
+  useEffect(() => {
+    if (!editing) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setEditing(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [editing]);
 
   const sorted = useMemo(
     () =>
@@ -35,6 +69,24 @@ export function MovementsView() {
 
   const hasAny = sorted.length > 0;
   const emptyBecauseFilter = hasAny && filtered.length === 0;
+
+  const submitEdit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!editing) return;
+    const amount = parseMoney(editAmount);
+    const title = editTitle.trim();
+    if (!title || !(amount > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(editDate)) return;
+
+    updateMovement(editing.id, {
+      title,
+      amount,
+      date: editDate,
+      kind: editKind,
+      responsible: editResponsible || USERS_ALL_OPTION,
+      nature: editKind === "expense" && editNature ? editNature : undefined,
+    });
+    setEditing(null);
+  };
 
   return (
     <div className="card">
@@ -113,6 +165,15 @@ export function MovementsView() {
               </div>
               <button
                 type="button"
+                className="icon-btn icon-btn--ghost"
+                onClick={() => setEditing(m)}
+                aria-label="Editar lançamento"
+                title="Editar"
+              >
+                <IconEdit aria-hidden />
+              </button>
+              <button
+                type="button"
                 className="icon-btn icon-btn--danger"
                 onClick={() => removeMovement(m.id)}
                 aria-label="Excluir lançamento"
@@ -124,6 +185,115 @@ export function MovementsView() {
           </div>
         ))
       )}
+
+      {editing ? (
+        <div className="modal-backdrop" role="presentation" onClick={() => setEditing(null)}>
+          <div
+            className="modal-panel movement-edit-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="movement-edit-title"
+            onClick={(ev) => ev.stopPropagation()}
+          >
+            <div className="modal-head">
+              <div className="modal-head__text">
+                <h2 id="movement-edit-title">Editar lançamento</h2>
+                <p>Altere os dados deste movimento no fluxo.</p>
+              </div>
+              <button
+                type="button"
+                className="modal-close"
+                onClick={() => setEditing(null)}
+                aria-label="Fechar"
+              >
+                <IconX aria-hidden />
+              </button>
+            </div>
+            <form className="movement-edit-form" onSubmit={submitEdit}>
+              <label>
+                Descrição
+                <input
+                  className="input"
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  required
+                  autoFocus
+                />
+              </label>
+              <label>
+                Valor
+                <input
+                  className="input"
+                  inputMode="decimal"
+                  value={editAmount}
+                  onChange={(e) => setEditAmount(e.target.value)}
+                  required
+                />
+              </label>
+              <label>
+                Data
+                <input
+                  className="input"
+                  type="date"
+                  value={editDate}
+                  onChange={(e) => setEditDate(e.target.value)}
+                  required
+                />
+              </label>
+              <label>
+                Tipo
+                <select
+                  className="input"
+                  value={editKind}
+                  onChange={(e) => setEditKind(e.target.value as MovementKind)}
+                >
+                  <option value="income">Entrada</option>
+                  <option value="expense">Saída</option>
+                </select>
+              </label>
+              {editKind === "expense" ? (
+                <label>
+                  Natureza
+                  <select
+                    className="input"
+                    value={editNature}
+                    onChange={(e) => setEditNature(e.target.value as ExpenseNature | "")}
+                  >
+                    <option value="">—</option>
+                    <option value="fixed">Fixa</option>
+                    <option value="variable">Variável</option>
+                  </select>
+                </label>
+              ) : null}
+              <label>
+                Responsável
+                <select
+                  className="input"
+                  value={editResponsible}
+                  onChange={(e) => setEditResponsible(e.target.value)}
+                >
+                  <option value={USERS_ALL_OPTION}>{USERS_ALL_OPTION}</option>
+                  {users
+                    .filter((u) => u !== USERS_ALL_OPTION)
+                    .map((u) => (
+                      <option key={u} value={u}>
+                        {u}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <div className="movement-edit-actions">
+                <button type="button" className="btn btn-ghost" onClick={() => setEditing(null)}>
+                  Cancelar
+                </button>
+                <button type="submit" className="btn btn-primary">
+                  Guardar
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -6,6 +6,10 @@ export function stripUndefinedDeep<T>(value: T): T {
   if (Array.isArray(value)) {
     return value.map((item) => stripUndefinedDeep(item)) as T;
   }
+  // Preserva FieldValue, Date, Timestamp, etc. (não são Object “plain”).
+  if (Object.getPrototypeOf(value) !== Object.prototype) {
+    return value;
+  }
   const src = value as Record<string, unknown>;
   const out: Record<string, unknown> = {};
   for (const key of Object.keys(src)) {

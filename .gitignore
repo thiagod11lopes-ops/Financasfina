@@ -36,3 +36,7 @@ Desktop.ini
 *.njsproj
 *.sln
 *.sw?
+
+tmp-recovery/
+public/__recovery-mirrors.json
+

@@ -24,6 +24,7 @@ import {
 } from "../dashboardTabs";
 import { clearPendingCloudPayload, normalizeFinancePayload } from "../finance/cloudPersist";
 import { FINANCES_EMPTY_STATE } from "../finance/reviveAppState";
+import { stripUndefinedDeep } from "../finance/stripUndefinedDeep";
 import {
   notifyUsersSync,
   saveUserRecords,
@@ -285,7 +286,10 @@ export function UserDocCloudProvider({ children }: { children: ReactNode }) {
             pendingVaquinhasRef.current = localOrPending;
             void setDoc(
               ref,
-              { vaquinhas: localOrPending, vaquinhasUpdatedAt: serverTimestamp() },
+              stripUndefinedDeep({
+                vaquinhas: localOrPending,
+                vaquinhasUpdatedAt: serverTimestamp(),
+              }),
               { merge: true },
             )
               .then(() => {
@@ -318,7 +322,10 @@ export function UserDocCloudProvider({ children }: { children: ReactNode }) {
               pendingShoppingRef.current = localOrPending;
               void setDoc(
                 ref,
-                { shoppingList: localOrPending, shoppingListUpdatedAt: serverTimestamp() },
+                stripUndefinedDeep({
+                  shoppingList: localOrPending,
+                  shoppingListUpdatedAt: serverTimestamp(),
+                }),
                 { merge: true },
               )
                 .then(() => {
@@ -335,7 +342,10 @@ export function UserDocCloudProvider({ children }: { children: ReactNode }) {
             pendingShoppingRef.current = localOrPending;
             void setDoc(
               ref,
-              { shoppingList: localOrPending, shoppingListUpdatedAt: serverTimestamp() },
+              stripUndefinedDeep({
+                shoppingList: localOrPending,
+                shoppingListUpdatedAt: serverTimestamp(),
+              }),
               { merge: true },
             )
               .then(() => {
@@ -368,9 +378,9 @@ export function UserDocCloudProvider({ children }: { children: ReactNode }) {
     const ref = doc(db, "userFinances", fbUser.uid);
     void setDoc(
       ref,
-      { agenda: data, agendaUpdatedAt: serverTimestamp() },
+      stripUndefinedDeep({ agenda: data, agendaUpdatedAt: serverTimestamp() }),
       { merge: true },
-    );
+    ).catch((err) => console.error("[UserDoc agenda push]", err));
   }, [fbConfigured, authReady, fbUser]);
 
   const flushTabs = useCallback(() => {
@@ -384,9 +394,9 @@ export function UserDocCloudProvider({ children }: { children: ReactNode }) {
     const ref = doc(db, "userFinances", fbUser.uid);
     void setDoc(
       ref,
-      { dashboardTabs: data, dashboardTabsUpdatedAt: serverTimestamp() },
+      stripUndefinedDeep({ dashboardTabs: data, dashboardTabsUpdatedAt: serverTimestamp() }),
       { merge: true },
-    );
+    ).catch((err) => console.error("[UserDoc tabs push]", err));
   }, [fbConfigured, authReady, fbUser]);
 
   const flushUsers = useCallback(() => {
@@ -400,9 +410,12 @@ export function UserDocCloudProvider({ children }: { children: ReactNode }) {
     const ref = doc(db, "userFinances", fbUser.uid);
     void setDoc(
       ref,
-      { usersPayload: { version: 2 as const, users: records }, usersUpdatedAt: serverTimestamp() },
+      stripUndefinedDeep({
+        usersPayload: { version: 2 as const, users: records },
+        usersUpdatedAt: serverTimestamp(),
+      }),
       { merge: true },
-    );
+    ).catch((err) => console.error("[UserDoc users push]", err));
   }, [fbConfigured, authReady, fbUser]);
 
   const flushTasks = useCallback(() => {
@@ -414,13 +427,18 @@ export function UserDocCloudProvider({ children }: { children: ReactNode }) {
     const data = pendingTasksRef.current;
     if (!data) return;
     pendingTasksRef.current = null;
-    const json = JSON.stringify(data);
+    const cleaned = stripUndefinedDeep(data);
+    const json = JSON.stringify(cleaned);
     lastTasksJsonRef.current = json;
     const app = getFirebaseApp();
     if (!app) return;
     const db = getFirestore(app);
     const ref = doc(db, "userFinances", fbUser.uid);
-    void setDoc(ref, { tasks: data, tasksUpdatedAt: serverTimestamp() }, { merge: true });
+    void setDoc(
+      ref,
+      stripUndefinedDeep({ tasks: cleaned, tasksUpdatedAt: serverTimestamp() }),
+      { merge: true },
+    ).catch((err) => console.error("[UserDoc tasks push]", err));
   }, [fbConfigured, authReady, fbUser]);
 
   const flushVaquinhas = useCallback(() => {
@@ -432,17 +450,22 @@ export function UserDocCloudProvider({ children }: { children: ReactNode }) {
     const data = pendingVaquinhasRef.current;
     if (!data) return;
     pendingVaquinhasRef.current = null;
-    const json = JSON.stringify(data);
+    const cleaned = stripUndefinedDeep(data);
+    const json = JSON.stringify(cleaned);
     lastVaquinhasJsonRef.current = json;
     const app = getFirebaseApp();
     if (!app) return;
     const db = getFirestore(app);
     const ref = doc(db, "userFinances", fbUser.uid);
-    void setDoc(ref, { vaquinhas: data, vaquinhasUpdatedAt: serverTimestamp() }, { merge: true })
+    void setDoc(
+      ref,
+      stripUndefinedDeep({ vaquinhas: cleaned, vaquinhasUpdatedAt: serverTimestamp() }),
+      { merge: true },
+    )
       .then(() => {
         markVaquinhasDirty(false);
         clearVaquinhasPending();
-        saveVaquinhas(data, { silent: true, fromCloud: true });
+        saveVaquinhas(cleaned, { silent: true, fromCloud: true });
       })
       .catch((err) => console.error("[UserDoc vaquinhas push]", err));
   }, [fbConfigured, authReady, fbUser]);
@@ -456,17 +479,22 @@ export function UserDocCloudProvider({ children }: { children: ReactNode }) {
     const data = pendingShoppingRef.current;
     if (!data) return;
     pendingShoppingRef.current = null;
-    const json = JSON.stringify(data);
+    const cleaned = stripUndefinedDeep(data);
+    const json = JSON.stringify(cleaned);
     lastShoppingJsonRef.current = json;
     const app = getFirebaseApp();
     if (!app) return;
     const db = getFirestore(app);
     const ref = doc(db, "userFinances", fbUser.uid);
-    void setDoc(ref, { shoppingList: data, shoppingListUpdatedAt: serverTimestamp() }, { merge: true })
+    void setDoc(
+      ref,
+      stripUndefinedDeep({ shoppingList: cleaned, shoppingListUpdatedAt: serverTimestamp() }),
+      { merge: true },
+    )
       .then(() => {
         markShoppingListDirty(false);
         clearShoppingListPending();
-        saveShoppingList(data, { silent: true, fromCloud: true });
+        saveShoppingList(cleaned, { silent: true, fromCloud: true });
       })
       .catch((err) => console.error("[UserDoc shoppingList push]", err));
   }, [fbConfigured, authReady, fbUser]);
@@ -627,25 +655,28 @@ export function UserDocCloudProvider({ children }: { children: ReactNode }) {
     const ref = doc(db, "userFinances", fbUser.uid);
 
     /** Sem merge: substitui o documento inteiro (não deixa campos antigos). */
-    await setDoc(ref, {
-      version: 1,
-      payload: emptyPayload,
-      updatedAt: serverTimestamp(),
-      payloadUpdatedAt: serverTimestamp(),
-      payloadWriteSeq: wipeSeq,
-      agenda: emptyAgenda,
-      agendaUpdatedAt: serverTimestamp(),
-      dashboardTabs: emptyTabs,
-      dashboardTabsUpdatedAt: serverTimestamp(),
-      usersPayload: { version: 2 as const, users: emptyUsers },
-      usersUpdatedAt: serverTimestamp(),
-      tasks: emptyTasks,
-      tasksUpdatedAt: serverTimestamp(),
-      vaquinhas: emptyVaquinhas,
-      vaquinhasUpdatedAt: serverTimestamp(),
-      shoppingList: emptyShopping,
-      shoppingListUpdatedAt: serverTimestamp(),
-    });
+    await setDoc(
+      ref,
+      stripUndefinedDeep({
+        version: 1,
+        payload: emptyPayload,
+        updatedAt: serverTimestamp(),
+        payloadUpdatedAt: serverTimestamp(),
+        payloadWriteSeq: wipeSeq,
+        agenda: emptyAgenda,
+        agendaUpdatedAt: serverTimestamp(),
+        dashboardTabs: emptyTabs,
+        dashboardTabsUpdatedAt: serverTimestamp(),
+        usersPayload: { version: 2 as const, users: emptyUsers },
+        usersUpdatedAt: serverTimestamp(),
+        tasks: emptyTasks,
+        tasksUpdatedAt: serverTimestamp(),
+        vaquinhas: emptyVaquinhas,
+        vaquinhasUpdatedAt: serverTimestamp(),
+        shoppingList: emptyShopping,
+        shoppingListUpdatedAt: serverTimestamp(),
+      }),
+    );
 
     clearPendingCloudPayload(fbUser.uid);
     clearVaquinhasPending();
