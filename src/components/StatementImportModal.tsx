@@ -152,13 +152,13 @@ export function StatementImportModal({
       setRows(built);
       setStatus("ready");
       setShowRaw(false);
-      const news = built.filter((r) => !r.alreadyLaunched).length;
-      const dones = built.length - news;
-      setStatusMsg(
-        dones > 0
-          ? `${built.length} linha(s): ${news} nova(s) em azul, ${dones} já lançada(s) em vermelho.`
-          : `${built.length} linha(s) encontrada(s).`,
-      );
+      const noDate = built.filter((r) => !r.date).length;
+      const dones = built.filter((r) => r.date && r.alreadyLaunched).length;
+      const news = built.filter((r) => r.date && !r.alreadyLaunched).length;
+      const parts = [`${built.length} linha(s)`, `${news} nova(s)`];
+      if (dones > 0) parts.push(`${dones} já lançada(s)`);
+      if (noDate > 0) parts.push(`${noDate} sem data (preencha o campo piscando)`);
+      setStatusMsg(parts.join(" · "));
       return true;
     },
     [state],
@@ -289,15 +289,22 @@ export function StatementImportModal({
         if ("date" in patch || "amount" in patch || "title" in patch) {
           next.alreadyLaunched = rowMatchesExisting(next.date, next.amount, next.title, state);
         }
+        // Data acabou de ser preenchida: já deixa a linha pronta para lançar.
+        if ("date" in patch && !r.date && next.date && !("selected" in patch)) {
+          next.selected = !next.alreadyLaunched;
+        }
         return next;
       }),
     );
   };
 
   const selectedCount = rows.filter((r) => r.selected).length;
-  const newCount = rows.filter((r) => !r.alreadyLaunched).length;
-  const doneCount = rows.filter((r) => r.alreadyLaunched).length;
+  const missingDateCount = rows.filter((r) => !r.date).length;
+  const newCount = rows.filter((r) => r.date && !r.alreadyLaunched).length;
+  const doneCount = rows.filter((r) => r.date && r.alreadyLaunched).length;
   const sortedRows = [...rows].sort((a, b) => {
+    // Sem data primeiro (precisa de atenção), depois novos, depois já lançados.
+    if (!a.date !== !b.date) return a.date ? 1 : -1;
     if (a.alreadyLaunched !== b.alreadyLaunched) return a.alreadyLaunched ? 1 : -1;
     return a.date < b.date ? 1 : a.date > b.date ? -1 : 0;
   });
@@ -307,6 +314,11 @@ export function StatementImportModal({
     const todo = rows.filter((r) => r.selected);
     if (todo.length === 0) {
       setStatusMsg("Selecione pelo menos uma linha (azul para adicionar, vermelho para substituir).");
+      return;
+    }
+
+    if (todo.some((r) => !r.date)) {
+      setStatusMsg("Preencha a data das linhas marcadas em vermelho (campo piscando) antes de lançar.");
       return;
     }
 
@@ -545,6 +557,9 @@ export function StatementImportModal({
               <div className="statement-import-legend">
                 <span className="statement-import-legend__new">Azul · adicionar ({newCount})</span>
                 <span className="statement-import-legend__done">Vermelho · substituir ({doneCount})</span>
+                {missingDateCount > 0 ? (
+                  <span className="statement-import-legend__nodate">Sem data ({missingDateCount})</span>
+                ) : null}
               </div>
               {statusMsg ? (
                 <p className={`statement-import-status${sortedRows.length === 0 ? " is-error" : ""}`}>
@@ -596,7 +611,9 @@ export function StatementImportModal({
                     return (
                       <li
                         key={row.id}
-                        className={`statement-import-row${row.alreadyLaunched ? " is-done" : " is-new"}`}
+                        className={`statement-import-row${
+                          !row.date ? " is-nodate" : row.alreadyLaunched ? " is-done" : " is-new"
+                        }`}
                       >
                         <label className="statement-import-check">
                           <input
@@ -610,7 +627,11 @@ export function StatementImportModal({
                         <div className="statement-import-row__main">
                           <div className="statement-import-row__top">
                             <div className="statement-import-row__top-left">
-                              {row.alreadyLaunched ? (
+                              {!row.date ? (
+                                <span className="statement-import-badge statement-import-badge--nodate">
+                                  Sem data
+                                </span>
+                              ) : row.alreadyLaunched ? (
                                 <span className="statement-import-badge">Já lançado</span>
                               ) : (
                                 <span className="statement-import-badge statement-import-badge--new">
@@ -633,7 +654,12 @@ export function StatementImportModal({
                           <section className="statement-import-section">
                             <h3 className="statement-import-section__title">1. Dados do extrato</h3>
                             <div className="statement-import-field">
-                              <label htmlFor={titleId}>Descrição</label>
+                              <label htmlFor={titleId}>
+                                Responsável
+                                {row.typeLabel ? (
+                                  <span className="statement-import-field__type"> · {row.typeLabel}</span>
+                                ) : null}
+                              </label>
                               <input
                                 id={titleId}
                                 className="input statement-import-title"
@@ -645,14 +671,24 @@ export function StatementImportModal({
                             <div className="statement-import-row__facts">
                               <div className="statement-import-field">
                                 <label htmlFor={dateId}>Data</label>
-                                <input
-                                  id={dateId}
-                                  className="input"
-                                  type="date"
-                                  value={row.date}
-                                  disabled={importing}
-                                  onChange={(e) => patchRow(row.id, { date: e.target.value })}
-                                />
+                                <div
+                                  className={`statement-import-date-wrap${!row.date ? " is-missing" : ""}`}
+                                >
+                                  <input
+                                    id={dateId}
+                                    className="input"
+                                    type="date"
+                                    value={row.date}
+                                    disabled={importing}
+                                    aria-invalid={!row.date}
+                                    onChange={(e) => patchRow(row.id, { date: e.target.value })}
+                                  />
+                                </div>
+                                {!row.date ? (
+                                  <p className="statement-import-field__warn">
+                                    Data não identificada no extrato.
+                                  </p>
+                                ) : null}
                               </div>
                               <div className="statement-import-field">
                                 <label htmlFor={amountId}>Valor (R$)</label>

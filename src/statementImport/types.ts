@@ -19,8 +19,12 @@ export type StatementCategory = StatementDestinationKind;
 
 export type ParsedStatementLine = {
   id: string;
+  /** YYYY-MM-DD, ou "" quando não foi possível identificar a data no extrato. */
   date: string;
+  /** Nome em negrito do extrato (responsável: pessoa ou estabelecimento). */
   title: string;
+  /** Tipo cinza do extrato (Compra débito, Pix enviado…). */
+  typeLabel?: string;
   amount: number;
   /** true = crédito / entrada no extrato */
   isIncome: boolean;

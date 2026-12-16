@@ -212,7 +212,8 @@ export function buildImportRows(lines: ParsedStatementLine[], state: AppState): 
 
     return {
       ...line,
-      selected: !already,
+      // Sem data identificada: o usuário precisa preencher antes de selecionar.
+      selected: !already && Boolean(line.date),
       alreadyLaunched: already,
       matchedMovementId: matched?.id ?? (hit?.source === "movement" ? hit.id : undefined),
       destination: defaultDestination(line, state),

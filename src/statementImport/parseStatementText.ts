@@ -11,6 +11,7 @@ function cleanOcrLine(line: string): string {
     .replace(/[‘’´`]/g, "'")
     .replace(/[“”]/g, '"')
     .replace(/\u00a0/g, " ")
+    .replace(/[–—−]/g, "-")
     .replace(/\b[Oo][lI|1](?=\s*[\/\-.]\s*\d)/g, "01")
     .replace(/\b[Oo](\d)/g, "0$1")
     .replace(/(\d)[Oo]\b/g, "$10")
@@ -235,32 +236,58 @@ function guessIncome(title: string, signed: number, rawAmount: string, kindHint 
 }
 
 function isJunkLine(lower: string): boolean {
-  return /^(saldo|extrato|ag[eê]ncia|conta|p[aá]gina|total|lan[cç]amentos|dispon[ií]vel|limite|per[ií]odo|emiss[aã]o|banco|cliente|cpf|cnpj|autentica|movimenta|recentes|futuros|compartilh|opini[aã]o|expectativa|atendendo)/.test(
+  return /^(saldo|extrato|ag[eê]ncia|conta|p[aá]gina|total|lan[cç]amentos|dispon[ií]vel|limite|per[ií]odo|emiss[aã]o|banco|cliente|cpf|cnpj|autentica|movimenta|recentes|futuros|compartilh|opini[aã]o|expectativa|atendendo|entradas e sa[ií]das|mais recentes|mais antigos|filtr)/.test(
     lower,
   );
 }
 
-function isKindLabel(lower: string): boolean {
-  return /^(entrada|sa[ií]da|compra\s*d[eé]bito|compra\s*cr[eé]dito|pix\s*enviado|pix\s*recebido|transfer[eê]ncia|pagamento|tarifa|rendimento|dep[oó]sito)$/.test(
-    lower.replace(/\s+/g, " ").trim(),
-  );
+/** Linha de tipo (cinza) acima do nome: "Compra débito", "Pix enviado", "Pagamento de boleto"… */
+const KIND_LABEL_RE =
+  /^(compra|pagamento|pix|transfer[eê]ncia|ted|doc|saque|dep[oó]sito|rendimento|entrada|sa[ií]da|estorno|tarifa|fatura|recebimento|reembolso|cashback|cr[eé]dito|d[eé]bito|anuidade|boleto)\b/i;
+
+function isKindLabel(line: string): boolean {
+  const t = line.replace(/\s+/g, " ").trim();
+  if (t.length < 4 || t.length > 40) return false;
+  if (/\d/.test(t)) return false;
+  return KIND_LABEL_RE.test(t);
+}
+
+/** Remove ícone lido pelo OCR no início ("WT Aristides", "ie) Electron…", "= Ana…"). */
+function stripLeadingIconNoise(title: string): string {
+  return title.replace(/^(?:[A-Za-z]{1,2}\)|[A-Z]{1,2}|[=©®•@»«<>*+])\s+(?=\S{2,})/, "");
+}
+
+/** Remove sufixo ddmm colado ao nome (compra débito): "Atacad0212" → "Atacad". */
+function stripGluedDdmm(title: string): string {
+  const m = title.match(/^(.*?[A-Za-zÀ-ÿ])(\d{2})(\d{2})$/);
+  if (!m) return title;
+  const day = Number(m[2]);
+  const month = Number(m[3]);
+  if (day >= 1 && day <= 31 && month >= 1 && month <= 12) return m[1]!;
+  return title;
 }
 
 function cleanTitle(title: string): string {
-  return title
+  const base = title
     .replace(AMOUNT_RE, " ")
     .replace(/[>]+/g, " ")
-    .replace(/^\W+/, "")
-    .replace(/\d{3,}\s*$/g, "") // sufixo OCR tipo Assai Atacad0212
     .replace(/\s+/g, " ")
     .replace(/^[\-–—|:·.,=]+/, "")
+    .trim();
+  return stripGluedDdmm(stripLeadingIconNoise(base))
+    .replace(/\s+/g, " ")
     .replace(/[\-–—|:·.,]+$/, "")
     .trim();
 }
 
+const EXPENSE_KIND_RE =
+  /compra|d[eé]bito|pix\s*env|enviad|pagamento|tarifa|saque|fatura|boleto|seguro|anuidade|transfer[eê]ncia\s*env/i;
+const INCOME_KIND_RE =
+  /recebid|entrada|rendimento|estorno|cashback|reembolso|cr[eé]dito|dep[oó]sito|sal[aá]rio|recebimento/i;
+
 function pushLine(
   out: ParsedStatementLine[],
-  seen: Set<string>,
+  seen: Set<string> | null,
   dateIso: string,
   titleRaw: string,
   signed: number,
@@ -271,26 +298,48 @@ function pushLine(
   if (title.length < 2) {
     title = cleanTitle(kindHint) || "Lançamento";
   }
-  let amountSigned = signed;
-  if (amountSigned > 0 && /[\-–—]\s*$/.test(titleRaw.trim())) {
-    amountSigned = -Math.abs(amountSigned);
-  }
-  if (amountSigned > 0 && /compra|d[eé]bito|pix\s*env|enviado|pagamento/.test(kindHint.toLowerCase())) {
-    amountSigned = -Math.abs(amountSigned);
-  }
-  const amount = Math.abs(amountSigned);
+  const amount = Math.abs(signed);
   if (!(amount > 0)) return;
-  const isIncome = guessIncome(title, amountSigned, rawAmount, kindHint);
-  const key = `${dateIso}|${amount.toFixed(2)}|${title.toLowerCase().slice(0, 32)}`;
-  if (seen.has(key)) return;
-  seen.add(key);
+
+  const negative =
+    signed < 0 || /^\s*-/.test(rawAmount) || /[\-–—]\s*$/.test(titleRaw.trim());
+  let isIncome: boolean;
+  if (negative) {
+    isIncome = false;
+  } else if (kindHint && INCOME_KIND_RE.test(kindHint)) {
+    isIncome = true;
+  } else if (kindHint && EXPENSE_KIND_RE.test(kindHint)) {
+    isIncome = false;
+  } else {
+    isIncome = guessIncome(title, signed, rawAmount, kindHint);
+  }
+
+  if (seen) {
+    const key = `${dateIso}|${amount.toFixed(2)}|${title.toLowerCase().slice(0, 32)}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+  }
   out.push({
     id: crypto.randomUUID(),
     date: dateIso,
     title: title.slice(0, 120),
     amount,
     isIncome,
+    typeLabel: kindHint ? kindHint.slice(0, 48) : undefined,
   });
+}
+
+function relativeDayHeader(line: string): string | null {
+  const t = line.trim().toLowerCase();
+  const d = new Date();
+  if (/^hoje\b/.test(t)) {
+    return toIsoDate(d.getDate(), d.getMonth() + 1, d.getFullYear());
+  }
+  if (/^ontem\b/.test(t)) {
+    d.setDate(d.getDate() - 1);
+    return toIsoDate(d.getDate(), d.getMonth() + 1, d.getFullYear());
+  }
+  return null;
 }
 
 function splitByDates(text: string, fallbackYear: number): string[] {
@@ -314,80 +363,75 @@ function parseAppStatementLines(
   fallbackYear: number,
 ): ParsedStatementLine[] {
   const out: ParsedStatementLine[] = [];
-  const seen = new Set<string>();
-  let lastDate: string | null = null;
+  /** "" = data desconhecida (itens acima do 1º cabeçalho ou extrato sem datas). */
+  let currentDate = "";
   let kindHint = "";
-  let pendingTitle = "";
+  let titleParts: string[] = [];
+
+  const resetItem = () => {
+    kindHint = "";
+    titleParts = [];
+  };
 
   for (const raw of rawLines) {
     const line = cleanOcrLine(raw);
     if (line.length < 2) continue;
     const lower = line.toLowerCase();
 
-    const dayIso = extractLongPtDate(line, fallbackYear);
-    if (
-      dayIso &&
-      /(?:hoje|ontem|\d{1,2}\s+de\s+[a-zçãé]{3,})/i.test(lower) &&
-      !isAmountOnlyLine(line)
-    ) {
-      lastDate = dayIso;
-      kindHint = "";
-      pendingTitle = "";
+    // Cabeçalho do dia: vale para os itens abaixo até o próximo cabeçalho
+    const longIso = extractLongPtDate(line, fallbackYear);
+    const headerIso =
+      longIso && !isAmountOnlyLine(line) && /(?:hoje|ontem|\d{1,2}\s+de\s+[a-zçãé]{3,})/i.test(lower)
+        ? longIso
+        : relativeDayHeader(line);
+    if (headerIso) {
+      currentDate = headerIso;
+      resetItem();
       continue;
     }
 
     if (isJunkLine(lower) || /saldo\s+do\s+dia/.test(lower)) {
-      pendingTitle = "";
+      resetItem();
       continue;
     }
 
-    if (isKindLabel(lower)) {
-      kindHint = line;
-      pendingTitle = "";
+    if (isKindLabel(line) && extractAmount(line) == null) {
+      kindHint = line.replace(/\s+/g, " ").trim();
+      titleParts = [];
       continue;
     }
 
+    // Linha só com o valor → fecha o item (nome acima, tipo mais acima)
     if (isAmountOnlyLine(line)) {
       const amt = extractAmount(line)!;
-      if (!lastDate) {
-        // Sem data de cabeçalho: tenta ddmm colado no título (Atacad0212)
-        const m = pendingTitle.match(/(\d{2})(\d{2})\s*$/);
-        if (m) {
-          lastDate = toIsoDate(Number(m[1]), Number(m[2]), fallbackYear);
-        }
-      }
-      if (!lastDate) {
-        pendingTitle = "";
-        continue;
-      }
-      const title = pendingTitle || kindHint || "Lançamento";
-      pushLine(out, seen, lastDate, title, amt.amount, amt.raw, kindHint);
-      pendingTitle = "";
+      const title = titleParts.join(" ").trim() || kindHint || "Lançamento";
+      pushLine(out, null, currentDate, title, amt.amount, amt.raw, kindHint);
+      resetItem();
       continue;
     }
 
-    // Linha com data + valor clássicos
+    // Linha com data própria (+ valor) — extratos clássicos misturados
     const dated = extractDate(line, fallbackYear);
-    if (dated?.iso) lastDate = dated.iso;
+    if (dated?.iso) currentDate = dated.iso;
     const withAmount = extractAmount(dated?.rest ?? line);
-    if (withAmount && (dated || lastDate)) {
-      const dateIso = dated?.iso ?? lastDate!;
+    if (withAmount) {
       pushLine(
         out,
-        seen,
-        dateIso,
-        withAmount.rest || pendingTitle || kindHint,
+        null,
+        currentDate,
+        withAmount.rest || titleParts.join(" ") || kindHint,
         withAmount.amount,
         withAmount.raw,
         kindHint,
       );
-      pendingTitle = "";
+      resetItem();
       continue;
     }
 
-    // Descrição do comerciante (guarda para o valor na linha seguinte)
-    if (!isJunkLine(lower) && line.length >= 3 && !/^[\W\d]+$/.test(line)) {
-      pendingTitle = line.replace(/>/g, "").trim();
+    // Nome em negrito (guarda até a linha do valor)
+    if (line.length >= 3 && !/^[\W\d]+$/.test(line)) {
+      const cleaned = line.replace(/>/g, "").trim();
+      if (cleaned) titleParts = [...titleParts.slice(-1), cleaned];
     }
   }
 
