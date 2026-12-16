@@ -481,7 +481,6 @@ export function StatementImportModal({
                 ref={fileRef}
                 type="file"
                 accept="image/*"
-                capture="environment"
                 className="sr-only"
                 onChange={(e) => {
                   onFile(e.target.files?.[0] ?? null);

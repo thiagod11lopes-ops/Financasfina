@@ -652,7 +652,6 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
                 ref={statementFileRef}
                 type="file"
                 accept="image/*"
-                capture="environment"
                 className="sr-only"
                 aria-hidden
                 tabIndex={-1}
