@@ -58,6 +58,48 @@ function needsAccount(kind: StatementDestinationKind): boolean {
   return kind === "fixed" || kind === "variable" || kind === "recurring";
 }
 
+/** Campo de data com rascunho local: não perde a escolha enquanto o valor ainda está incompleto. */
+function DateField({
+  id,
+  value,
+  disabled,
+  onCommit,
+}: {
+  id: string;
+  value: string;
+  disabled?: boolean;
+  onCommit: (iso: string) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => {
+    setDraft(value);
+  }, [value]);
+  return (
+    <input
+      id={id}
+      className="input"
+      type="date"
+      value={draft}
+      disabled={disabled}
+      aria-invalid={!value}
+      onChange={(e) => {
+        const v = e.target.value;
+        setDraft(v);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(v)) onCommit(v);
+      }}
+    />
+  );
+}
+
+/** Ordem inicial da lista: sem data → novos → já lançados. Fixa depois, para as linhas não saltarem ao editar. */
+function sortRowsInitial(list: StatementImportRow[]): StatementImportRow[] {
+  return [...list].sort((a, b) => {
+    if (!a.date !== !b.date) return a.date ? 1 : -1;
+    if (a.alreadyLaunched !== b.alreadyLaunched) return a.alreadyLaunched ? 1 : -1;
+    return a.date < b.date ? 1 : a.date > b.date ? -1 : 0;
+  });
+}
+
 export function StatementImportModal({
   open,
   onClose,
@@ -149,7 +191,7 @@ export function StatementImportModal({
         return false;
       }
       const built = buildImportRows(parsed, state);
-      setRows(built);
+      setRows(sortRowsInitial(built));
       setStatus("ready");
       setShowRaw(false);
       const noDate = built.filter((r) => !r.date).length;
@@ -302,12 +344,7 @@ export function StatementImportModal({
   const missingDateCount = rows.filter((r) => !r.date).length;
   const newCount = rows.filter((r) => r.date && !r.alreadyLaunched).length;
   const doneCount = rows.filter((r) => r.date && r.alreadyLaunched).length;
-  const sortedRows = [...rows].sort((a, b) => {
-    // Sem data primeiro (precisa de atenção), depois novos, depois já lançados.
-    if (!a.date !== !b.date) return a.date ? 1 : -1;
-    if (a.alreadyLaunched !== b.alreadyLaunched) return a.alreadyLaunched ? 1 : -1;
-    return a.date < b.date ? 1 : a.date > b.date ? -1 : 0;
-  });
+  const sortedRows = rows;
 
   const importSelected = () => {
     if (importing || status === "reading") return;
@@ -674,14 +711,11 @@ export function StatementImportModal({
                                 <div
                                   className={`statement-import-date-wrap${!row.date ? " is-missing" : ""}`}
                                 >
-                                  <input
+                                  <DateField
                                     id={dateId}
-                                    className="input"
-                                    type="date"
                                     value={row.date}
                                     disabled={importing}
-                                    aria-invalid={!row.date}
-                                    onChange={(e) => patchRow(row.id, { date: e.target.value })}
+                                    onCommit={(iso) => patchRow(row.id, { date: iso })}
                                   />
                                 </div>
                                 {!row.date ? (
