@@ -2916,10 +2916,84 @@ textarea {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  justify-content: center;
+  justify-content: safe center;
   gap: 0;
   padding: 24px 28px 32px;
   min-height: 140px;
+  overflow-y: auto;
+}
+
+.dash-explain-detail-btn {
+  margin-top: 18px;
+  align-self: flex-start;
+}
+
+.dash-explain-detail {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: dash-explain-fade-in 0.3s ease;
+}
+
+.dash-explain-detail__group {
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(51, 65, 85, 0.6);
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.dash-explain-detail__group h3 {
+  margin: 0 0 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #cbd5e1;
+}
+
+.dash-explain-detail__group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dash-explain-detail__line {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.86rem;
+  color: #e2e8f0;
+}
+
+.dash-explain-detail__label small {
+  color: var(--muted);
+}
+
+.dash-explain-detail__amount {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.dash-explain-detail__line.is-strong {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.35);
+  font-weight: 700;
+}
+
+.dash-explain-detail__empty,
+.dash-explain-detail__note {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin: 0 0 6px;
+}
+
+.dash-explain-detail__result {
+  border-color: rgba(56, 189, 248, 0.6);
+  background: rgba(14, 116, 144, 0.25);
 }
 
 .dash-explain-edit-guide {

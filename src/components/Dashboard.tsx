@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { useFinance } from "../context/FinanceContext";
 import {
   computeProjectedMonthBalance,
+  computeProjectionBreakdown,
   formatBRL,
   formatMonthHeadlinePt,
   formatMonthLabelPt,
@@ -304,6 +305,10 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
 
   const projectedBalance = useMemo(
     () => computeProjectedMonthBalance(state, activeKey),
+    [state, activeKey],
+  );
+  const projectionBreakdown = useMemo(
+    () => computeProjectionBreakdown(state, activeKey),
     [state, activeKey],
   );
 
@@ -882,6 +887,7 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
         metric={explainMetric}
         monthLabel={formatMonthLabelPt(activeKey)}
         onClose={() => setExplainMetric(null)}
+        projection={projectionBreakdown}
       />
 
       <FixedAmountOverrideModal

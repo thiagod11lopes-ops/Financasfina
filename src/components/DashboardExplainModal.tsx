@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DASHBOARD_METRIC_EXPLAIN, type DashboardMetricKey } from "./dashboardMetricExplain";
 import { IconX } from "./Icons";
+import { formatBRL, type ProjectionBreakdown, type ProjectionDetailItem } from "../utils/format";
 
 const TYPEWRITER_MS = 38;
 
@@ -42,16 +43,77 @@ type Props = {
   metric: DashboardMetricKey | null;
   monthLabel: string;
   onClose: () => void;
+  /** Parcelas da projeção planejada (para o botão «Detalhes»). */
+  projection?: ProjectionBreakdown;
 };
 
-export function DashboardExplainModal({ metric, monthLabel, onClose }: Props) {
+function DetailLine({
+  label,
+  amount,
+  sign,
+  strong,
+  hint,
+}: {
+  label: string;
+  amount: number;
+  sign?: "+" | "−";
+  strong?: boolean;
+  hint?: string;
+}) {
+  return (
+    <li className={`dash-explain-detail__line${strong ? " is-strong" : ""}`}>
+      <span className="dash-explain-detail__label">
+        {label}
+        {hint ? <small> · {hint}</small> : null}
+      </span>
+      <span className="dash-explain-detail__amount">
+        {sign ? `${sign} ` : ""}
+        {formatBRL(amount)}
+      </span>
+    </li>
+  );
+}
+
+function DetailGroup({
+  title,
+  sign,
+  total,
+  items,
+  empty,
+}: {
+  title: string;
+  sign: "+" | "−";
+  total: number;
+  items: ProjectionDetailItem[];
+  empty: string;
+}) {
+  return (
+    <section className="dash-explain-detail__group">
+      <h3>{title}</h3>
+      <ul>
+        {items.length === 0 ? (
+          <li className="dash-explain-detail__empty">{empty}</li>
+        ) : (
+          items.map((it, i) => (
+            <DetailLine key={`${it.label}-${i}`} label={it.label} hint={it.hint} amount={it.amount} />
+          ))
+        )}
+        <DetailLine label="Subtotal" amount={total} sign={sign} strong />
+      </ul>
+    </section>
+  );
+}
+
+export function DashboardExplainModal({ metric, monthLabel, onClose, projection }: Props) {
   const open = metric !== null;
   const content = metric ? DASHBOARD_METRIC_EXPLAIN[metric] : null;
   const [showEditGuide, setShowEditGuide] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
   const revealEditGuide = useCallback(() => setShowEditGuide(true), []);
 
   useEffect(() => {
     setShowEditGuide(false);
+    setShowDetails(false);
   }, [metric]);
 
   useEffect(() => {
@@ -100,6 +162,68 @@ export function DashboardExplainModal({ metric, monthLabel, onClose }: Props) {
               <p className="dash-explain-edit-guide__label">Como chegar lá</p>
               <p className="dash-explain-edit-guide__text">{content.editGuide}</p>
             </div>
+          ) : null}
+          {metric === "projection" && projection ? (
+            <>
+              <button
+                type="button"
+                className="btn btn-primary dash-explain-detail-btn"
+                aria-expanded={showDetails}
+                onClick={() => setShowDetails((v) => !v)}
+              >
+                {showDetails ? "Ocultar detalhes" : "Detalhes"}
+              </button>
+              {showDetails ? (
+                <div className="dash-explain-detail">
+                  <section className="dash-explain-detail__group">
+                    <h3>1. Saldo do painel</h3>
+                    <ul>
+                      <DetailLine label="Entradas do mês" amount={projection.income} sign="+" />
+                      <DetailLine label="Saídas do fluxo" amount={projection.expenseFlow} sign="−" />
+                      <DetailLine label="Mercado" amount={projection.market} sign="−" />
+                      <DetailLine label="Combustível" amount={projection.fuel} sign="−" />
+                      <DetailLine label="Saldo do painel" amount={projection.balance} strong />
+                    </ul>
+                  </section>
+                  <section className="dash-explain-detail__group">
+                    <h3>2. Variáveis já no fluxo (devolvidos)</h3>
+                    <p className="dash-explain-detail__note">
+                      Gastos variáveis/recorrentes já lançados no fluxo voltam ao saldo, porque os
+                      tetos (passo 5) os substituem.
+                    </p>
+                    <ul>
+                      <DetailLine label="Variáveis devolvidos" amount={projection.variableInFlow} sign="+" strong />
+                    </ul>
+                  </section>
+                  <DetailGroup
+                    title="3. A receber (entradas futuras pendentes, de todos os meses)"
+                    sign="+"
+                    total={projection.pendingFutureTotal}
+                    items={projection.pendingFutureItems}
+                    empty="Nenhuma entrada futura pendente."
+                  />
+                  <DetailGroup
+                    title="4. Contas fixas ainda fora do fluxo"
+                    sign="−"
+                    total={projection.fixedPendingTotal}
+                    items={projection.fixedPendingItems}
+                    empty="Nenhuma conta fixa pendente."
+                  />
+                  <DetailGroup
+                    title="5. Tetos das contas variáveis e recorrentes"
+                    sign="−"
+                    total={projection.budgetTotal}
+                    items={projection.budgetItems}
+                    empty="Nenhum teto definido."
+                  />
+                  <section className="dash-explain-detail__group dash-explain-detail__result">
+                    <ul>
+                      <DetailLine label="Projeção planeada (1 + 2 + 3 − 4 − 5)" amount={projection.total} strong />
+                    </ul>
+                  </section>
+                </div>
+              ) : null}
+            </>
           ) : null}
         </div>
       </div>

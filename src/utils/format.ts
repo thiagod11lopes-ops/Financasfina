@@ -223,6 +223,84 @@ export function computeMonthDashboardBalance(state: AppState, ym: string): numbe
   return income - (expenseFlow + market + fuel);
 }
 
+export type ProjectionDetailItem = { label: string; amount: number; hint?: string };
+
+export type ProjectionBreakdown = {
+  /** Entradas do mês (fluxo). */
+  income: number;
+  /** Saídas do fluxo no mês (inclui variáveis e fixas já lançadas). */
+  expenseFlow: number;
+  market: number;
+  fuel: number;
+  /** Saldo do painel = income − (expenseFlow + market + fuel). */
+  balance: number;
+  /** Saídas variáveis no fluxo que são devolvidas ao saldo (substituídas pelos tetos). */
+  variableInFlow: number;
+  pendingFutureItems: ProjectionDetailItem[];
+  pendingFutureTotal: number;
+  fixedPendingItems: ProjectionDetailItem[];
+  fixedPendingTotal: number;
+  budgetItems: ProjectionDetailItem[];
+  budgetTotal: number;
+  total: number;
+};
+
+/** Mesma conta de {@link computeProjectedMonthBalance}, mas devolvendo cada parcela. */
+export function computeProjectionBreakdown(state: AppState, ym: string): ProjectionBreakdown {
+  let income = 0;
+  let expenseFlow = 0;
+  if (/^\d{4}-\d{2}$/.test(ym)) {
+    for (const m of state.movements) {
+      if (!isInMonth(m.date, ym)) continue;
+      if (m.kind === "income") income += m.amount;
+      else expenseFlow += m.amount;
+    }
+  }
+  let market = 0;
+  for (const s of state.supermarket) if (isInMonth(s.date, ym)) market += s.amount;
+  let fuel = 0;
+  for (const f of state.fuel) if (isInMonth(f.date, ym)) fuel += f.total;
+  const balance = income - (expenseFlow + market + fuel);
+  const variableInFlow = sumVariableExpenseMovementsForMonth(state, ym);
+
+  const pendingFutureItems: ProjectionDetailItem[] = state.futureIncomes
+    .filter((e) => !e.received && futureIncomeAmount(e) > 0)
+    .map((e) => ({
+      label: e.title?.trim() || "Entrada futura",
+      amount: futureIncomeAmount(e),
+      hint: e.expectedDate ? `previsto ${formatDateBr(e.expectedDate)}` : "sem data prevista",
+    }));
+  const pendingFutureTotal = pendingFutureItems.reduce((a, i) => a + i.amount, 0);
+
+  const fixedPendingItems: ProjectionDetailItem[] = state.fixedAccounts
+    .filter((x) => !x.inFlow)
+    .map((x) => ({ label: x.name, amount: x.monthlyAmount }));
+  const fixedPendingTotal = fixedPendingItems.reduce((a, i) => a + i.amount, 0);
+
+  const budgetItems: ProjectionDetailItem[] = [
+    ...state.variableAccounts.map((v) => ({ label: v.name, amount: v.budgetLimit ?? 0, hint: "variável" })),
+    ...state.recurringAccounts.map((v) => ({ label: v.name, amount: v.budgetLimit ?? 0, hint: "recorrente" })),
+  ].filter((i) => i.amount > 0);
+  const budgetTotal = budgetItems.reduce((a, i) => a + i.amount, 0);
+
+  const total = balance + variableInFlow + pendingFutureTotal - fixedPendingTotal - budgetTotal;
+  return {
+    income,
+    expenseFlow,
+    market,
+    fuel,
+    balance,
+    variableInFlow,
+    pendingFutureItems,
+    pendingFutureTotal,
+    fixedPendingItems,
+    fixedPendingTotal,
+    budgetItems,
+    budgetTotal,
+    total,
+  };
+}
+
 /** Título padrão de gasto variável (mesmo padrão da tela Contas). */
 export function variableSpendTitleForDate(isoDate: string): string {
   return `Gasto em ${formatDateBr(isoDate)}`;
