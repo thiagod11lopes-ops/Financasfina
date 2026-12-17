@@ -398,7 +398,7 @@ export function computeProjectionBreakdown(state: AppState, ym: string): Project
     }))
     .sort((a, b) => b.amount - a.amount);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = todayIsoLocal();
   const futureSplit = splitPendingFutureForMonth(state, ym);
   const toFutureItem = (e: FutureIncomeEntry): ProjectionDetailItem => ({
     label: e.title?.trim() || "Entrada futura",
@@ -503,4 +503,10 @@ export function formatMonthHeadlinePt(ym: string): { month: string; year: string
   const raw = d.toLocaleDateString("pt-BR", { month: "short" });
   const month = raw.replace(/\.+$/, "").toUpperCase();
   return { month, year: String(y) };
+}
+
+/** Data de hoje (YYYY-MM-DD) no fuso local — `toISOString()` usa UTC e vira o dia à noite no Brasil. */
+export function todayIsoLocal(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }

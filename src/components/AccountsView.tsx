@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { todayIsoLocal } from "../utils/format";
 import { useFinance } from "../context/FinanceContext";
 import type { FixedAccount, Movement, RecurringAccount, VariableAccount, VariableSpend } from "../types";
 import { IconChevronDown, IconEdit, IconPlus, IconTrash } from "./Icons";
@@ -474,7 +475,7 @@ function FixedRow({
                     kind: "expense",
                     amount: account.monthlyAmount,
                     title: account.name,
-                    date: new Date().toISOString().slice(0, 10),
+                    date: todayIsoLocal(),
                     nature: "fixed",
                   });
                   onUpdate(account.id, { inFlow: true, linkedMovementId: movementId });
@@ -576,7 +577,7 @@ function VariableRow({
     e.preventDefault();
     const v = parseMoney(spendAmount);
     if (v <= 0) return;
-    const date = new Date().toISOString().slice(0, 10);
+    const date = todayIsoLocal();
     addVariableSpend(account.id, {
       title: variableSpendTitleForDate(date),
       amount: v,
@@ -769,7 +770,7 @@ function RecurringRow({
     const desc = spendDesc.trim();
     const v = parseMoney(spendAmount);
     if (v <= 0) return;
-    const date = new Date().toISOString().slice(0, 10);
+    const date = todayIsoLocal();
     addRecurringSpend(account.id, {
       title: desc ? `${account.name} — ${desc}` : account.name,
       amount: v,

@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
+import { todayIsoLocal } from "../utils/format";
 import { useFinance } from "../context/FinanceContext";
 import { formatBRL, formatShortDate, isInMonth, monthKey, parseMoney } from "../utils/format";
 import { IconTrash } from "./Icons";
@@ -29,7 +30,7 @@ export function FuelView({ embedded = false }: { embedded?: boolean }) {
       pricePerLiter: p,
       station: station.trim() || undefined,
       odometer: odo && odo > 0 ? odo : undefined,
-      date: new Date().toISOString().slice(0, 10),
+      date: todayIsoLocal(),
     });
     setLiters("");
     setPrice("");

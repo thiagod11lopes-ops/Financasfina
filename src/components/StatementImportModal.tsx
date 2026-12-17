@@ -17,6 +17,7 @@ import {
   type ExpenseAccountOption,
 } from "./expenseAccountPicker";
 import { IconImage, IconX } from "./Icons";
+import { DateField } from "./DraftDateField";
 
 type Props = {
   open: boolean;
@@ -56,39 +57,6 @@ const KIND_OPTIONS: KindOption[] = [
 
 function needsAccount(kind: StatementDestinationKind): boolean {
   return kind === "fixed" || kind === "variable" || kind === "recurring";
-}
-
-/** Campo de data com rascunho local: não perde a escolha enquanto o valor ainda está incompleto. */
-function DateField({
-  id,
-  value,
-  disabled,
-  onCommit,
-}: {
-  id: string;
-  value: string;
-  disabled?: boolean;
-  onCommit: (iso: string) => void;
-}) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => {
-    setDraft(value);
-  }, [value]);
-  return (
-    <input
-      id={id}
-      className="input"
-      type="date"
-      value={draft}
-      disabled={disabled}
-      aria-invalid={!value}
-      onChange={(e) => {
-        const v = e.target.value;
-        setDraft(v);
-        if (/^\d{4}-\d{2}-\d{2}$/.test(v)) onCommit(v);
-      }}
-    />
-  );
 }
 
 /** Campo de valor com rascunho local: permite apagar/trocar qualquer dígito (inclusive o primeiro). */

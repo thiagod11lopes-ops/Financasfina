@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { todayIsoLocal } from "../utils/format";
 import type { User } from "firebase/auth";
 import {
   doc,
@@ -135,7 +136,14 @@ type FinanceContextValue = {
    */
   bootstrapNewMonth: (ym: string) => void;
   addFutureIncome: (e: Omit<FutureIncomeEntry, "id" | "received" | "receivedAt" | "linkedMovementId">) => void;
-  markFutureIncomeReceived: (id: string) => void;
+  /**
+   * Marca como recebida e lança a entrada no fluxo. `confirmed` traz o valor/título/data
+   * confirmados pelo usuário: vão para o fluxo e também atualizam a entrada futura cadastrada.
+   */
+  markFutureIncomeReceived: (
+    id: string,
+    confirmed?: { amount: number; title: string; date: string },
+  ) => void;
   /**
    * Muda a que conta (fixa, variável, recorrente ou nenhuma = saída livre) um lançamento do fluxo
    * pertence, sem criar lançamento novo: desfaz os vínculos antigos e liga ao novo destino.
@@ -1121,34 +1129,53 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const markFutureIncomeReceived = useCallback((id: string) => {
-    setState((s) => {
-      const entry = s.futureIncomes.find((x) => x.id === id);
-      if (!entry || entry.received) return s;
-      const today = new Date().toISOString().slice(0, 10);
-      const rawDate = entry.expectedDate?.trim();
-      const movementDate =
-        rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : today;
-      const movementId = newId();
-      touchLocalEntity(movementId);
-      const movement: Movement = {
-        id: movementId,
-        kind: "income",
-        amount: entry.amount,
-        title: entry.title,
-        date: movementDate,
-      };
-      return {
-        ...s,
-        movements: [movement, ...s.movements],
-        futureIncomes: s.futureIncomes.map((x) =>
-          x.id === id
-            ? { ...x, received: true, receivedAt: today, linkedMovementId: movementId }
-            : x,
-        ),
-      };
-    });
-  }, []);
+  const markFutureIncomeReceived = useCallback(
+    (id: string, confirmed?: { amount: number; title: string; date: string }) => {
+      setState((s) => {
+        const entry = s.futureIncomes.find((x) => x.id === id);
+        if (!entry || entry.received) return s;
+        const today = todayIsoLocal();
+        const rawDate = entry.expectedDate?.trim();
+        const configuredDate =
+          rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : today;
+        const amount =
+          confirmed && Number.isFinite(confirmed.amount) && confirmed.amount > 0
+            ? confirmed.amount
+            : entry.amount;
+        const title = confirmed?.title.trim() || entry.title;
+        const movementDate =
+          confirmed && /^\d{4}-\d{2}-\d{2}$/.test(confirmed.date) ? confirmed.date : configuredDate;
+        const movementId = newId();
+        touchLocalEntity(movementId);
+        const movement: Movement = {
+          id: movementId,
+          kind: "income",
+          amount,
+          title,
+          date: movementDate,
+        };
+        return {
+          ...s,
+          movements: [movement, ...s.movements],
+          futureIncomes: s.futureIncomes.map((x) =>
+            x.id === id
+              ? {
+                  ...x,
+                  // O que foi confirmado também atualiza a entrada cadastrada.
+                  amount,
+                  title,
+                  expectedDate: confirmed ? movementDate : x.expectedDate,
+                  received: true,
+                  receivedAt: today,
+                  linkedMovementId: movementId,
+                }
+              : x,
+          ),
+        };
+      });
+    },
+    [],
+  );
 
   const assignMovementToAccount = useCallback(
     (
@@ -1242,7 +1269,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       const entry = s.futureIncomes.find((x) => x.id === futureId);
       if (!entry || entry.received) return s;
       if (!s.movements.some((m) => m.id === movementId && m.kind === "income")) return s;
-      const today = new Date().toISOString().slice(0, 10);
+      const today = todayIsoLocal();
       return {
         ...s,
         futureIncomes: s.futureIncomes.map((x) =>

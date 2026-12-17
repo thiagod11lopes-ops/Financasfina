@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { todayIsoLocal } from "../utils/format";
 import { useFinance } from "../context/FinanceContext";
 import {
   computeProjectedMonthBalance,
@@ -45,6 +46,7 @@ import { MovementSuccessModal, type MovementSuccessKind } from "./MovementSucces
 import { MonthYearPickerModal } from "./MonthYearPickerModal";
 import { STATEMENT_IMAGE_ACCEPT, isStatementImageFile } from "../statementImport/imageFile";
 import { StatementImportModal } from "./StatementImportModal";
+import { DateField } from "./DraftDateField";
 import {
   DASH_TABS_SYNC_EVENT,
   loadDashboardTabs,
@@ -74,7 +76,7 @@ type BudgetLimitExceededPrompt = {
 };
 
 function entryDateForMonth(ym: string): string {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIsoLocal();
   if (isInMonth(today, ym)) return today;
   return `${ym}-01`;
 }
@@ -106,6 +108,7 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
   const [explainMetric, setExplainMetric] = useState<DashboardMetricKey | null>(null);
   const [addAmount, setAddAmount] = useState("");
   const [addDesc, setAddDesc] = useState("");
+  const [addDate, setAddDate] = useState("");
   const [expenseTarget, setExpenseTarget] = useState<ExpenseAccountTarget | null>(null);
   const [fixedAmountPrompt, setFixedAmountPrompt] = useState<FixedAmountOverridePrompt | null>(null);
   const [budgetLimitPrompt, setBudgetLimitPrompt] = useState<BudgetLimitExceededPrompt | null>(null);
@@ -123,6 +126,7 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
     }
     setAddAmount("");
     setAddDesc("");
+    setAddDate(entryDateForMonth(activeKey));
     setExpenseTarget(null);
     setFixedAmountPrompt(null);
     setBudgetLimitPrompt(null);
@@ -364,12 +368,21 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
 
   const activeHeadline = useMemo(() => formatMonthHeadlinePt(activeKey), [activeKey]);
 
-  const completeBalanceMovement = useCallback((kind: MovementSuccessKind) => {
-    setBalanceModalKind(null);
-    setFixedAmountPrompt(null);
-    setBudgetLimitPrompt(null);
-    setMovementSuccess(kind);
-  }, []);
+  const completeBalanceMovement = useCallback(
+    (kind: MovementSuccessKind) => {
+      // Se a data escolhida é de outro mês, abre esse mês para o usuário ver o lançamento.
+      const dm = (addDate || "").slice(0, 7);
+      if (/^\d{4}-\d{2}$/.test(dm) && dm !== activeKey) {
+        setTabs((prev) => (prev.includes(dm) ? prev : [...prev, dm].sort()));
+        setActiveKey(dm);
+      }
+      setBalanceModalKind(null);
+      setFixedAmountPrompt(null);
+      setBudgetLimitPrompt(null);
+      setMovementSuccess(kind);
+    },
+    [addDate, activeKey],
+  );
 
   useEffect(() => {
     if (!movementSuccess) return;
@@ -379,8 +392,24 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
 
   const commitFixedExpense = useCallback(
     (account: FixedAccount, amount: number, updateMonthlyAmount?: number) => {
-      const date = entryDateForMonth(activeKey);
+      const date = addDate || entryDateForMonth(activeKey);
       const responsible = balanceResponsible || USERS_ALL_OPTION;
+      const linked = account.linkedMovementId
+        ? state.movements.find((m) => m.id === account.linkedMovementId)
+        : undefined;
+      // Data de outro mês que o lançamento atual da conta: só registra a saída (não mexe no vínculo do mês).
+      if (linked && linked.date.slice(0, 7) !== date.slice(0, 7)) {
+        addMovement({
+          kind: "expense",
+          amount,
+          title: account.name,
+          date,
+          nature: "fixed",
+          responsible,
+        });
+        completeBalanceMovement("expense");
+        return;
+      }
       if (account.linkedMovementId) removeMovement(account.linkedMovementId);
       const movementId = addMovement({
         kind: "expense",
@@ -397,7 +426,16 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
       });
       completeBalanceMovement("expense");
     },
-    [activeKey, addMovement, balanceResponsible, completeBalanceMovement, removeMovement, updateFixedAccount],
+    [
+      activeKey,
+      addDate,
+      addMovement,
+      balanceResponsible,
+      completeBalanceMovement,
+      removeMovement,
+      state.movements,
+      updateFixedAccount,
+    ],
   );
 
   const confirmFixedAmountOverride = useCallback(() => {
@@ -412,7 +450,7 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
 
   const commitVariableExpense = useCallback(
     (accountId: string, amount: number, extra?: string) => {
-      const date = entryDateForMonth(activeKey);
+      const date = addDate || entryDateForMonth(activeKey);
       addVariableSpend(accountId, {
         title: extra ?? variableSpendTitleForDate(date),
         amount,
@@ -421,12 +459,12 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
       });
       completeBalanceMovement("expense");
     },
-    [activeKey, addVariableSpend, completeBalanceMovement],
+    [activeKey, addDate, addVariableSpend, completeBalanceMovement],
   );
 
   const commitRecurringExpense = useCallback(
     (accountId: string, amount: number, accountName: string, extra?: string) => {
-      const date = entryDateForMonth(activeKey);
+      const date = addDate || entryDateForMonth(activeKey);
       addRecurringSpend(accountId, {
         title: extra ? `${accountName} — ${extra}` : accountName,
         amount,
@@ -435,7 +473,7 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
       });
       completeBalanceMovement("expense");
     },
-    [activeKey, addRecurringSpend, completeBalanceMovement],
+    [activeKey, addDate, addRecurringSpend, completeBalanceMovement],
   );
 
   const confirmBudgetLimitExceeded = useCallback(() => {
@@ -462,7 +500,7 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
       if (!balanceModalKind) return;
       const v = parseMoney(addAmount);
       if (v <= 0) return;
-      const date = entryDateForMonth(activeKey);
+      const date = addDate || entryDateForMonth(activeKey);
       const responsible = balanceResponsible || USERS_ALL_OPTION;
 
       if (balanceModalKind === "income") {
@@ -555,6 +593,7 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
     [
       addAmount,
       addDesc,
+      addDate,
       activeKey,
       addMovement,
       balanceModalKind,
@@ -719,8 +758,8 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
                 </h2>
                 <p>
                   {balanceModalKind === "income"
-                    ? `Lança uma entrada no mês de ${formatMonthLabelPt(activeKey)}.`
-                    : `Lança uma saída no fluxo do mês de ${formatMonthLabelPt(activeKey)}.`}
+                    ? "Lança uma entrada na data escolhida."
+                    : "Lança uma saída no fluxo na data escolhida."}
                 </p>
               </div>
               <button
@@ -774,6 +813,13 @@ export function Dashboard({ visible = true }: { visible?: boolean }) {
                     enterKeyHint="done"
                   />
                 )}
+              </div>
+              <div className="form-row">
+                <label htmlFor="dash-movement-date">Data do lançamento</label>
+                <DateField id="dash-movement-date" value={addDate} required onCommit={setAddDate} />
+                <p className="form-row-hint">
+                  Pode escolher uma data passada para lançar algo que ficou esquecido.
+                </p>
               </div>
               <div className="form-row">
                 <label htmlFor="dash-movement-user">Responsável</label>

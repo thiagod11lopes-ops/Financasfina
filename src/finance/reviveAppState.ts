@@ -6,6 +6,7 @@ import type {
   RecurringAccount,
   VariableAccount,
 } from "../types";
+import { todayIsoLocal } from "../utils/format";
 
 export const FINANCES_EMPTY_STATE: AppState = {
   movements: [],
@@ -56,7 +57,7 @@ export function reviveAppStateFromUnknown(parsed: unknown): AppState {
               kind: "expense",
               amount: a.monthlyAmount,
               title: a.name,
-              date: new Date().toISOString().slice(0, 10),
+              date: todayIsoLocal(),
               nature: "fixed",
             };
             movements.unshift(movement);
