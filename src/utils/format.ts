@@ -238,6 +238,8 @@ export type ProjectionBreakdown = {
   balance: number;
   /** Saídas variáveis no fluxo que são devolvidas ao saldo (substituídas pelos tetos). */
   variableInFlow: number;
+  /** Lançamentos que compõem `variableInFlow`, agrupados por conta (mercado, combustível…). */
+  variableInFlowItems: ProjectionDetailItem[];
   pendingFutureItems: ProjectionDetailItem[];
   pendingFutureTotal: number;
   fixedPendingItems: ProjectionDetailItem[];
@@ -270,16 +272,54 @@ export function computeProjectionBreakdown(state: AppState, ym: string): Project
   for (const x of state.fixedAccounts) {
     if (x.linkedMovementId) groupByMovementId.set(x.linkedMovementId, `Fixa · ${x.name}`);
   }
-  for (const acc of state.variableAccounts) {
-    for (const sp of acc.spends ?? []) {
-      if (sp.linkedMovementId) groupByMovementId.set(sp.linkedMovementId, `Variável · ${acc.name}`);
+  const linkSpend = (sp: { amount: number; title: string; date: string; linkedMovementId?: string }, label: string) => {
+    if (sp.linkedMovementId) {
+      groupByMovementId.set(sp.linkedMovementId, label);
+      return;
     }
+    // Dados antigos sem vínculo: procura o lançamento equivalente no fluxo.
+    const hit = state.movements.find(
+      (m) =>
+        m.kind === "expense" &&
+        m.nature === "variable" &&
+        !groupByMovementId.has(m.id) &&
+        m.amount === sp.amount &&
+        m.title === sp.title &&
+        m.date === sp.date,
+    );
+    if (hit) groupByMovementId.set(hit.id, label);
+  };
+  for (const acc of state.variableAccounts) {
+    for (const sp of acc.spends ?? []) linkSpend(sp, `Variável · ${acc.name}`);
   }
   for (const acc of state.recurringAccounts) {
+    for (const sp of acc.spends ?? []) linkSpend(sp, `Recorrente · ${acc.name}`);
+  }
+
+  // Mesmos lançamentos que compõem `variableInFlow`, agrupados por conta (mercado, combustível…).
+  const spendMovementIds = new Set<string>();
+  for (const acc of [...state.variableAccounts, ...state.recurringAccounts]) {
     for (const sp of acc.spends ?? []) {
-      if (sp.linkedMovementId) groupByMovementId.set(sp.linkedMovementId, `Recorrente · ${acc.name}`);
+      if (isInMonth(sp.date, ym) && sp.linkedMovementId) spendMovementIds.add(sp.linkedMovementId);
     }
   }
+  const variableGroups = new Map<string, { amount: number; count: number }>();
+  for (const m of state.movements) {
+    if (!isInMonth(m.date, ym) || m.kind !== "expense") continue;
+    if (!(m.nature === "variable" || spendMovementIds.has(m.id))) continue;
+    const label = groupByMovementId.get(m.id) ?? "Variável · sem conta vinculada";
+    const g = variableGroups.get(label) ?? { amount: 0, count: 0 };
+    g.amount += m.amount;
+    g.count += 1;
+    variableGroups.set(label, g);
+  }
+  const variableInFlowItems: ProjectionDetailItem[] = [...variableGroups.entries()]
+    .map(([label, g]) => ({
+      label,
+      amount: g.amount,
+      hint: `${g.count} lançamento${g.count === 1 ? "" : "s"}`,
+    }))
+    .sort((a, b) => b.amount - a.amount);
   const flowGroups = new Map<string, { amount: number; count: number }>();
   for (const m of state.movements) {
     if (m.kind !== "expense" || !isInMonth(m.date, ym)) continue;
@@ -311,9 +351,19 @@ export function computeProjectionBreakdown(state: AppState, ym: string): Project
     .map((x) => ({ label: x.name, amount: x.monthlyAmount }));
   const fixedPendingTotal = fixedPendingItems.reduce((a, i) => a + i.amount, 0);
 
+  const spentInMonth = (spends: { date: string; amount: number }[] | undefined) =>
+    (spends ?? []).reduce((s, sp) => (isInMonth(sp.date, ym) ? s + sp.amount : s), 0);
   const budgetItems: ProjectionDetailItem[] = [
-    ...state.variableAccounts.map((v) => ({ label: v.name, amount: v.budgetLimit ?? 0, hint: "variável" })),
-    ...state.recurringAccounts.map((v) => ({ label: v.name, amount: v.budgetLimit ?? 0, hint: "recorrente" })),
+    ...state.variableAccounts.map((v) => ({
+      label: v.name,
+      amount: v.budgetLimit ?? 0,
+      hint: `variável · já gasto ${formatBRL(spentInMonth(v.spends))}`,
+    })),
+    ...state.recurringAccounts.map((v) => ({
+      label: v.name,
+      amount: v.budgetLimit ?? 0,
+      hint: `recorrente · já gasto ${formatBRL(spentInMonth(v.spends))}`,
+    })),
   ].filter((i) => i.amount > 0);
   const budgetTotal = budgetItems.reduce((a, i) => a + i.amount, 0);
 
@@ -326,6 +376,7 @@ export function computeProjectionBreakdown(state: AppState, ym: string): Project
     fuel,
     balance,
     variableInFlow,
+    variableInFlowItems,
     pendingFutureItems,
     pendingFutureTotal,
     fixedPendingItems,

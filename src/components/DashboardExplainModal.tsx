@@ -199,13 +199,21 @@ export function DashboardExplainModal({ metric, monthLabel, onClose, projection 
                     </ul>
                   </section>
                   <section className="dash-explain-detail__group">
-                    <h3>2. Variáveis já no fluxo (devolvidos)</h3>
+                    <h3>2. Gastos variáveis/recorrentes devolvidos ao saldo</h3>
                     <p className="dash-explain-detail__note">
-                      Gastos variáveis/recorrentes já lançados no fluxo voltam ao saldo, porque os
-                      tetos (passo 5) os substituem.
+                      Mercado, combustível e outros gastos lançados em contas variáveis ou recorrentes
+                      já saíram do saldo (passo 1). Aqui eles voltam, porque os tetos (passo 5) os
+                      substituem.
                     </p>
                     <ul>
-                      <DetailLine label="Variáveis devolvidos" amount={projection.variableInFlow} sign="+" strong />
+                      {projection.variableInFlowItems.length === 0 ? (
+                        <li className="dash-explain-detail__empty">Nenhum gasto variável no mês.</li>
+                      ) : (
+                        projection.variableInFlowItems.map((it, i) => (
+                          <DetailLine key={`${it.label}-${i}`} label={it.label} hint={it.hint} amount={it.amount} />
+                        ))
+                      )}
+                      <DetailLine label="Subtotal" amount={projection.variableInFlow} sign="+" strong />
                     </ul>
                   </section>
                   <DetailGroup
