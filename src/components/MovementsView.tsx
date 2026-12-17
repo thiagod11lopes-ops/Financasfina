@@ -4,6 +4,8 @@ import type { ExpenseNature, Movement, MovementKind } from "../types";
 import { formatBRL, formatShortDate, parseMoney } from "../utils/format";
 import { IconEdit, IconSearch, IconTrash, IconX } from "./Icons";
 import { USERS_ALL_OPTION, USERS_SYNC_EVENT, loadUsers } from "../users";
+import { buildExpenseAccountOptions } from "./expenseAccountPicker";
+import { currentDestinationOfMovement } from "../statementImport/matchMovements";
 
 type KindFilter = "all" | MovementKind;
 
@@ -38,7 +40,7 @@ function matchesSearchQuery(title: string, dateIso: string, query: string): bool
 }
 
 export function MovementsView() {
-  const { state, removeMovement, updateMovement } = useFinance();
+  const { state, removeMovement, updateMovement, assignMovementToAccount } = useFinance();
   const [kindFilter, setKindFilter] = useState<KindFilter>("all");
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<Movement | null>(null);
@@ -48,6 +50,9 @@ export function MovementsView() {
   const [editKind, setEditKind] = useState<MovementKind>("expense");
   const [editNature, setEditNature] = useState<ExpenseNature | "">("");
   const [editResponsible, setEditResponsible] = useState(USERS_ALL_OPTION);
+  /** Conta configurada do lançamento: "" = nenhuma (saída livre) ou `tipo:id`. */
+  const [editAccount, setEditAccount] = useState("");
+  const accountOptions = useMemo(() => buildExpenseAccountOptions(state), [state]);
   const [users, setUsers] = useState<string[]>(() => loadUsers());
   // Checklist só visual (conferência pessoal): não altera nenhum dado financeiro.
   const [checkMode, setCheckMode] = useState<boolean>(() => loadCheckMode());
@@ -91,6 +96,9 @@ export function MovementsView() {
     setEditKind(editing.kind);
     setEditNature(editing.nature ?? "");
     setEditResponsible(editing.responsible || USERS_ALL_OPTION);
+    const dest = currentDestinationOfMovement(editing, state);
+    setEditAccount(dest.accountId ? `${dest.kind}:${dest.accountId}` : "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing]);
 
   useEffect(() => {
@@ -133,6 +141,13 @@ export function MovementsView() {
       responsible: editResponsible || USERS_ALL_OPTION,
       nature: editKind === "expense" && editNature ? editNature : undefined,
     });
+    // Liga (ou desliga) o lançamento à conta configurada, sem criar outro lançamento.
+    const [accKind, accId] = editAccount.split(":");
+    if (editKind === "expense" && accId && (accKind === "fixed" || accKind === "variable" || accKind === "recurring")) {
+      assignMovementToAccount(editing.id, { kind: accKind, accountId: accId });
+    } else {
+      assignMovementToAccount(editing.id, { kind: "none" });
+    }
     setEditing(null);
   };
 
@@ -333,6 +348,37 @@ export function MovementsView() {
                 </select>
               </label>
               {editKind === "expense" ? (
+                <label>
+                  Conta do sistema
+                  <select
+                    className="input"
+                    value={editAccount}
+                    onChange={(e) => setEditAccount(e.target.value)}
+                  >
+                    <option value="">Nenhuma (saída livre)</option>
+                    {(["fixed", "variable", "recurring"] as const).map((k) => {
+                      const list = accountOptions.filter((o) => o.kind === k);
+                      if (list.length === 0) return null;
+                      return (
+                        <optgroup
+                          key={k}
+                          label={k === "fixed" ? "Contas fixas" : k === "variable" ? "Contas variáveis" : "Contas recorrentes"}
+                        >
+                          {list.map((o) => (
+                            <option key={`${k}:${o.target.accountId}`} value={`${k}:${o.target.accountId}`}>
+                              {o.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                      );
+                    })}
+                  </select>
+                  <small className="movement-edit-hint">
+                    Ex.: Combustível, Mercado. O gasto passa a contar no teto dessa conta.
+                  </small>
+                </label>
+              ) : null}
+              {editKind === "expense" && !editAccount ? (
                 <label>
                   Natureza
                   <select

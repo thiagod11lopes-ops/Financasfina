@@ -1217,7 +1217,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             : a,
         );
         let nextMovement: Movement = { ...mv };
-        delete nextMovement.nature;
+        // Com conta escolhida a natureza segue a conta; em "nenhuma" mantém a que o lançamento já tinha.
+        if (target.kind !== "none") delete nextMovement.nature;
 
         if (target.kind === "variable" || target.kind === "recurring") {
           const spend = {
@@ -1245,7 +1246,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
               forgetLocalEntity(previous);
               movements = movements.filter((m) => m.id !== previous);
             }
-            nextMovement = { ...nextMovement, title: acc.name, nature: "fixed" };
+            nextMovement = { ...nextMovement, nature: "fixed" };
             fixedAccounts = fixedAccounts.map((a) =>
               a.id === acc.id ? { ...a, inFlow: true, linkedMovementId: movementId } : a,
             );

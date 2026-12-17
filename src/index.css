@@ -6422,3 +6422,11 @@ textarea {
   text-decoration: line-through;
   text-decoration-color: rgba(148, 163, 184, 0.7);
 }
+
+.movement-edit-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.74rem;
+  font-weight: 400;
+  color: var(--text-muted);
+}
