@@ -142,6 +142,7 @@ export function StatementImportModal({
     addVariableSpend,
     addRecurringSpend,
     linkFutureIncomeToMovement,
+    assignMovementToAccount,
   } = useFinance();
   const fileInputId = useId();
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -440,6 +441,17 @@ export function StatementImportModal({
             // Só marca "fixa" quando o destino é conta fixa; nos demais casos preserva a natureza atual.
             ...(kind === "expense" && dest.kind === "fixed" ? { nature: "fixed" as const } : {}),
           });
+          // Aplica o destino escolhido ao lançamento existente (sem criar outro).
+          if (dest.kind === "fixed" || dest.kind === "variable" || dest.kind === "recurring") {
+            if (dest.accountId) {
+              assignMovementToAccount(row.matchedMovementId, {
+                kind: dest.kind,
+                accountId: dest.accountId,
+              });
+            }
+          } else {
+            assignMovementToAccount(row.matchedMovementId, { kind: "none" });
+          }
           imported += 1;
           continue;
         }
@@ -480,7 +492,6 @@ export function StatementImportModal({
           updateFixedAccount(account.id, {
             inFlow: true,
             linkedMovementId: movementId,
-            ...(amount > account.monthlyAmount ? { monthlyAmount: amount } : {}),
           });
           imported += 1;
           continue;

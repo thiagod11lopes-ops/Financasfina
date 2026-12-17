@@ -223,6 +223,22 @@ function findMovementById(movements: Movement[], id: string | undefined): Moveme
   return movements.find((m) => m.id === id);
 }
 
+/** Destino atual de um lançamento do fluxo: entrada, conta fixa/variável/recorrente vinculada, ou saída livre. */
+export function currentDestinationOfMovement(m: Movement, state: AppState): StatementDestination {
+  if (m.kind === "income") return { kind: "income" };
+  const fixed = state.fixedAccounts.find((a) => a.linkedMovementId === m.id);
+  if (fixed) return { kind: "fixed", accountId: fixed.id };
+  const variable = state.variableAccounts.find((a) =>
+    (a.spends ?? []).some((sp) => sp.linkedMovementId === m.id),
+  );
+  if (variable) return { kind: "variable", accountId: variable.id };
+  const recurring = state.recurringAccounts.find((a) =>
+    (a.spends ?? []).some((sp) => sp.linkedMovementId === m.id),
+  );
+  if (recurring) return { kind: "recurring", accountId: recurring.id };
+  return { kind: "flow" };
+}
+
 /**
  * Monta linhas editáveis do extrato e marca como já lançadas as que batem
  * em valor (e data, se coincidir) com movimentos / gastos / mercado / combustível.
@@ -242,7 +258,8 @@ export function buildImportRows(lines: ParsedStatementLine[], state: AppState): 
       selected: !already && Boolean(line.date),
       alreadyLaunched: already,
       matchedMovementId: matched?.id ?? (hit?.source === "movement" ? hit.id : undefined),
-      destination: defaultDestination(line, state),
+      // Linha já lançada: começa com o destino real do lançamento (não com um palpite pelo nome).
+      destination: matched ? currentDestinationOfMovement(matched, state) : defaultDestination(line, state),
     };
   });
 }

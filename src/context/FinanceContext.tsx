@@ -20,6 +20,7 @@ import {
   setDoc,
 } from "firebase/firestore";
 import { FINANCES_EMPTY_STATE, reviveAppStateFromUnknown } from "../finance/reviveAppState";
+import { reconcileInheritedBalances } from "../finance/inheritedBalance";
 import {
   clearPendingCloudPayload,
   emptyFinanceState,
@@ -135,6 +136,14 @@ type FinanceContextValue = {
   bootstrapNewMonth: (ym: string) => void;
   addFutureIncome: (e: Omit<FutureIncomeEntry, "id" | "received" | "receivedAt" | "linkedMovementId">) => void;
   markFutureIncomeReceived: (id: string) => void;
+  /**
+   * Muda a que conta (fixa, variável, recorrente ou nenhuma = saída livre) um lançamento do fluxo
+   * pertence, sem criar lançamento novo: desfaz os vínculos antigos e liga ao novo destino.
+   */
+  assignMovementToAccount: (
+    movementId: string,
+    target: { kind: "none" } | { kind: "fixed" | "variable" | "recurring"; accountId: string },
+  ) => void;
   /** Baixa uma entrada futura usando um lançamento de entrada já existente (sem criar outro). */
   linkFutureIncomeToMovement: (futureId: string, movementId: string) => void;
   markFutureIncomePending: (id: string) => void;
@@ -196,6 +205,15 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   );
   const stateRef = useRef(state);
   stateRef.current = state;
+
+  // Mantém o «Saldo herdado» de cada mês igual ao saldo real do mês anterior.
+  useEffect(() => {
+    const { state: next, changedIds } = reconcileInheritedBalances(state);
+    if (next === state) return;
+    for (const id of changedIds) touchLocalEntity(id);
+    setState(next);
+  }, [state]);
+
   const prevFbUserRef = useRef<User | null | undefined>(undefined);
   /** Evita sobrescrever edições locais com snapshots antigos (cache / fora de ordem). */
   const lastPayloadRemoteMsRef = useRef(0);
@@ -726,11 +744,6 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           ...acc,
           spends: (acc.spends ?? []).map(syncSpend),
         })),
-        fixedAccounts: s.fixedAccounts.map((acc) =>
-          acc.linkedMovementId === id && typeof patch.amount === "number"
-            ? { ...acc, monthlyAmount: nextMovement.amount }
-            : acc,
-        ),
       };
     });
   }, []);
@@ -1137,6 +1150,93 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const assignMovementToAccount = useCallback(
+    (
+      movementId: string,
+      target: { kind: "none" } | { kind: "fixed" | "variable" | "recurring"; accountId: string },
+    ) => {
+      const newSpendId = newId();
+      touchLocalEntity(newSpendId);
+      setState((s) => {
+        const mv = s.movements.find((m) => m.id === movementId);
+        if (!mv) return s;
+        if (target.kind !== "none" && mv.kind !== "expense") return s;
+
+        // Já está ligado exatamente ao destino pedido: nada a fazer.
+        const spendIn = (accs: { id: string; spends?: { linkedMovementId?: string }[] }[], id: string) =>
+          accs.some((a) => a.id === id && (a.spends ?? []).some((sp) => sp.linkedMovementId === movementId));
+        if (target.kind === "variable" && spendIn(s.variableAccounts, target.accountId)) return s;
+        if (target.kind === "recurring" && spendIn(s.recurringAccounts, target.accountId)) return s;
+        if (
+          target.kind === "fixed" &&
+          s.fixedAccounts.some((a) => a.id === target.accountId && a.linkedMovementId === movementId)
+        ) {
+          return s;
+        }
+
+        const notThis = <T extends { linkedMovementId?: string }>(sp: T) => sp.linkedMovementId !== movementId;
+        let movements = s.movements;
+        let variableAccounts = s.variableAccounts.map((a) => ({
+          ...a,
+          spends: (a.spends ?? []).filter(notThis),
+        }));
+        let recurringAccounts = s.recurringAccounts.map((a) => ({
+          ...a,
+          spends: (a.spends ?? []).filter(notThis),
+        }));
+        let fixedAccounts = s.fixedAccounts.map((a) =>
+          a.linkedMovementId === movementId
+            ? { ...a, inFlow: false, linkedMovementId: undefined }
+            : a,
+        );
+        let nextMovement: Movement = { ...mv };
+        delete nextMovement.nature;
+
+        if (target.kind === "variable" || target.kind === "recurring") {
+          const spend = {
+            id: newSpendId,
+            amount: mv.amount,
+            title: mv.title,
+            date: mv.date,
+            linkedMovementId: movementId,
+          };
+          nextMovement.nature = "variable";
+          if (target.kind === "variable") {
+            variableAccounts = variableAccounts.map((a) =>
+              a.id === target.accountId ? { ...a, spends: [spend, ...(a.spends ?? [])] } : a,
+            );
+          } else {
+            recurringAccounts = recurringAccounts.map((a) =>
+              a.id === target.accountId ? { ...a, spends: [spend, ...(a.spends ?? [])] } : a,
+            );
+          }
+        } else if (target.kind === "fixed") {
+          const acc = fixedAccounts.find((a) => a.id === target.accountId);
+          if (acc) {
+            const previous = acc.linkedMovementId;
+            if (previous && previous !== movementId) {
+              forgetLocalEntity(previous);
+              movements = movements.filter((m) => m.id !== previous);
+            }
+            nextMovement = { ...nextMovement, title: acc.name, nature: "fixed" };
+            fixedAccounts = fixedAccounts.map((a) =>
+              a.id === acc.id ? { ...a, inFlow: true, linkedMovementId: movementId } : a,
+            );
+          }
+        }
+
+        touchLocalEntity(movementId);
+        return {
+          ...s,
+          movements: movements.map((m) => (m.id === movementId ? nextMovement : m)),
+          variableAccounts,
+          recurringAccounts,
+          fixedAccounts,
+        };
+      });
+    },
+    [],
+  );
   const linkFutureIncomeToMovement = useCallback((futureId: string, movementId: string) => {
     setState((s) => {
       const entry = s.futureIncomes.find((x) => x.id === futureId);
@@ -1315,6 +1415,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       addFutureIncome,
       markFutureIncomeReceived,
       linkFutureIncomeToMovement,
+      assignMovementToAccount,
       markFutureIncomePending,
       removeFutureIncome,
       addPatrimonyAsset,
@@ -1350,6 +1451,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       addFutureIncome,
       markFutureIncomeReceived,
       linkFutureIncomeToMovement,
+      assignMovementToAccount,
       markFutureIncomePending,
       removeFutureIncome,
       addPatrimonyAsset,

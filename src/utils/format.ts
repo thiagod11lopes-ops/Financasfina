@@ -1,4 +1,4 @@
-import type { AppState } from "../types";
+import type { AppState, FixedAccount, FutureIncomeEntry } from "../types";
 
 const brl = new Intl.NumberFormat("pt-BR", {
   style: "currency",
@@ -200,14 +200,58 @@ export function sumVariableExpenseMovementsForMonth(state: AppState, ym: string)
   return computeVariableBudgetStats(state, ym).reduce((a, s) => a + s.refund, 0);
 }
 
+/** Último dia do mês `ym` (YYYY-MM) em ISO. */
+function lastDayOfMonthIso(ym: string): string {
+  const [y, m] = ym.split("-").map(Number);
+  const d = new Date(y!, m!, 0).getDate();
+  return `${ym}-${String(d).padStart(2, "0")}`;
+}
+
+/**
+ * Entradas futuras pendentes separadas para a projeção do mês `ym`:
+ * - `inScope`: sem data prevista ou prevista até o fim do mês (inclui as atrasadas);
+ * - `later`: previstas para meses seguintes (não entram na projeção deste mês).
+ */
+export function splitPendingFutureForMonth(
+  state: AppState,
+  ym: string,
+): { inScope: FutureIncomeEntry[]; later: FutureIncomeEntry[] } {
+  const limit = /^\d{4}-\d{2}$/.test(ym) ? lastDayOfMonthIso(ym) : "";
+  const inScope: FutureIncomeEntry[] = [];
+  const later: FutureIncomeEntry[] = [];
+  for (const e of state.futureIncomes) {
+    if (e.received || futureIncomeAmount(e) <= 0) continue;
+    const d = e.expectedDate?.trim();
+    if (!d || !limit || d.slice(0, 10) <= limit) inScope.push(e);
+    else later.push(e);
+  }
+  return { inScope, later };
+}
+
+/**
+ * Conta fixa já paga no mês `ym`: existe saída "fixa" no fluxo naquele mês
+ * (vinculada à conta, ou com o mesmo nome). Não depende da marca `inFlow`, que é só do mês atual.
+ */
+export function isFixedPaidInMonth(state: AppState, acc: FixedAccount, ym: string): boolean {
+  if (!/^\d{4}-\d{2}$/.test(ym)) return false;
+  return state.movements.some(
+    (m) =>
+      m.kind === "expense" &&
+      isInMonth(m.date, ym) &&
+      (m.id === acc.linkedMovementId || (m.nature === "fixed" && m.title === acc.name)),
+  );
+}
 function projectedMonthBalanceShared(state: AppState, ym: string) {
   const balance = computeMonthDashboardBalance(state, ym);
   const variableExpenseInFlow = sumVariableExpenseMovementsForMonth(state, ym);
   const balanceWithoutVariableFlow = balance + variableExpenseInFlow;
   // Todas as entradas futuras ainda não recebidas (igual ao cartão «A receber»).
-  const pendingFuture = sumAllPendingFutureIncomes(state);
+  const pendingFuture = splitPendingFutureForMonth(state, ym).inScope.reduce(
+    (a, e) => a + futureIncomeAmount(e),
+    0,
+  );
   const fixedPlannedPending = state.fixedAccounts.reduce((a, x) => {
-    if (x.inFlow) return a;
+    if (isFixedPaidInMonth(state, x, ym)) return a;
     return a + x.monthlyAmount;
   }, 0);
   return balanceWithoutVariableFlow + pendingFuture - fixedPlannedPending;
@@ -263,7 +307,12 @@ export type ProjectionBreakdown = {
   variableInFlowItems: ProjectionDetailItem[];
   pendingFutureItems: ProjectionDetailItem[];
   pendingFutureTotal: number;
+  /** Entradas previstas para meses seguintes: não entram na projeção deste mês. */
+  pendingFutureLaterItems: ProjectionDetailItem[];
+  pendingFutureLaterTotal: number;
   fixedPendingItems: ProjectionDetailItem[];
+  /** Contas fixas já pagas no mês (só informativo). */
+  fixedPaidItems: ProjectionDetailItem[];
   fixedPendingTotal: number;
   budgetItems: ProjectionDetailItem[];
   budgetTotal: number;
@@ -349,18 +398,28 @@ export function computeProjectionBreakdown(state: AppState, ym: string): Project
     }))
     .sort((a, b) => b.amount - a.amount);
 
-  const pendingFutureItems: ProjectionDetailItem[] = state.futureIncomes
-    .filter((e) => !e.received && futureIncomeAmount(e) > 0)
-    .map((e) => ({
-      label: e.title?.trim() || "Entrada futura",
-      amount: futureIncomeAmount(e),
-      hint: e.expectedDate ? `previsto ${formatDateBr(e.expectedDate)}` : "sem data prevista",
-    }));
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const futureSplit = splitPendingFutureForMonth(state, ym);
+  const toFutureItem = (e: FutureIncomeEntry): ProjectionDetailItem => ({
+    label: e.title?.trim() || "Entrada futura",
+    amount: futureIncomeAmount(e),
+    hint: !e.expectedDate
+      ? "sem data prevista"
+      : e.expectedDate < todayIso
+        ? `ATRASADA · prevista ${formatDateBr(e.expectedDate)}`
+        : `prevista ${formatDateBr(e.expectedDate)}`,
+  });
+  const pendingFutureItems = futureSplit.inScope.map(toFutureItem);
   const pendingFutureTotal = pendingFutureItems.reduce((a, i) => a + i.amount, 0);
+  const pendingFutureLaterItems = futureSplit.later.map(toFutureItem);
+  const pendingFutureLaterTotal = pendingFutureLaterItems.reduce((a, i) => a + i.amount, 0);
 
   const fixedPendingItems: ProjectionDetailItem[] = state.fixedAccounts
-    .filter((x) => !x.inFlow)
+    .filter((x) => !isFixedPaidInMonth(state, x, ym))
     .map((x) => ({ label: x.name, amount: x.monthlyAmount }));
+  const fixedPaidItems: ProjectionDetailItem[] = state.fixedAccounts
+    .filter((x) => isFixedPaidInMonth(state, x, ym))
+    .map((x) => ({ label: x.name, amount: x.monthlyAmount, hint: "já paga no mês" }));
   const fixedPendingTotal = fixedPendingItems.reduce((a, i) => a + i.amount, 0);
 
   const budgetItems: ProjectionDetailItem[] = budgetStats
@@ -383,7 +442,10 @@ export function computeProjectionBreakdown(state: AppState, ym: string): Project
     variableInFlowItems,
     pendingFutureItems,
     pendingFutureTotal,
+    pendingFutureLaterItems,
+    pendingFutureLaterTotal,
     fixedPendingItems,
+    fixedPaidItems,
     fixedPendingTotal,
     budgetItems,
     budgetTotal,

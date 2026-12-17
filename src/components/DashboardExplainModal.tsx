@@ -217,19 +217,36 @@ export function DashboardExplainModal({ metric, monthLabel, onClose, projection 
                     </ul>
                   </section>
                   <DetailGroup
-                    title="3. A receber (entradas futuras pendentes, de todos os meses)"
+                    title="3. A receber até o fim do mês (inclui atrasadas)"
                     sign="+"
                     total={projection.pendingFutureTotal}
                     items={projection.pendingFutureItems}
-                    empty="Nenhuma entrada futura pendente."
+                    empty="Nenhuma entrada futura pendente para este mês."
                   />
+                  {projection.pendingFutureLaterItems.length > 0 ? (
+                    <section className="dash-explain-detail__group">
+                      <h3>Previstas para meses seguintes (não entram neste mês)</h3>
+                      <ul>
+                        {projection.pendingFutureLaterItems.map((it, i) => (
+                          <DetailLine key={`${it.label}-${i}`} label={it.label} hint={it.hint} amount={it.amount} />
+                        ))}
+                        <DetailLine label="Total fora da projeção" amount={projection.pendingFutureLaterTotal} strong />
+                      </ul>
+                    </section>
+                  ) : null}
                   <DetailGroup
-                    title="4. Contas fixas ainda fora do fluxo"
+                    title="4. Contas fixas ainda não pagas neste mês"
                     sign="−"
                     total={projection.fixedPendingTotal}
                     items={projection.fixedPendingItems}
-                    empty="Nenhuma conta fixa pendente."
+                    empty="Todas as contas fixas já foram pagas neste mês."
                   />
+                  {projection.fixedPaidItems.length > 0 ? (
+                    <p className="dash-explain-detail__note">
+                      Já pagas no mês (não descontam de novo):{" "}
+                      {projection.fixedPaidItems.map((it) => it.label).join(", ")}.
+                    </p>
+                  ) : null}
                   <DetailGroup
                     title="5. Tetos das contas variáveis e recorrentes"
                     sign="−"

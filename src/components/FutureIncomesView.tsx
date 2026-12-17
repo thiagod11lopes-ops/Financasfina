@@ -167,6 +167,10 @@ export function FutureIncomesView() {
                 <small>
                   {e.received && e.receivedAt ? (
                     <>Recebido em {formatShortDate(e.receivedAt)}</>
+                  ) : e.expectedDate && e.expectedDate < new Date().toISOString().slice(0, 10) ? (
+                    <strong style={{ color: "#f87171" }}>
+                      Atrasada · era para {formatShortDate(e.expectedDate)} · marque ao receber
+                    </strong>
                   ) : e.expectedDate ? (
                     <>Previsto para {formatShortDate(e.expectedDate)} · marque ao receber</>
                   ) : (
