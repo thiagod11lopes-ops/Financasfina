@@ -179,10 +179,23 @@ export function DashboardExplainModal({ metric, monthLabel, onClose, projection 
                     <h3>1. Saldo do painel</h3>
                     <ul>
                       <DetailLine label="Entradas do mês" amount={projection.income} sign="+" />
-                      <DetailLine label="Saídas do fluxo" amount={projection.expenseFlow} sign="−" />
-                      <DetailLine label="Mercado" amount={projection.market} sign="−" />
-                      <DetailLine label="Combustível" amount={projection.fuel} sign="−" />
+                      <DetailLine label="Saídas do fluxo (total)" amount={projection.expenseFlow} sign="−" />
+                      {projection.market > 0 ? (
+                        <DetailLine label="Mercado (aba antiga)" amount={projection.market} sign="−" />
+                      ) : null}
+                      {projection.fuel > 0 ? (
+                        <DetailLine label="Combustível (aba antiga)" amount={projection.fuel} sign="−" />
+                      ) : null}
                       <DetailLine label="Saldo do painel" amount={projection.balance} strong />
+                    </ul>
+                    <p className="dash-explain-detail__note" style={{ marginTop: 10 }}>
+                      Mercado, combustível e demais gastos lançados em contas variáveis/recorrentes
+                      já estão dentro das «Saídas do fluxo». De onde vêm:
+                    </p>
+                    <ul>
+                      {projection.expenseFlowItems.map((it, i) => (
+                        <DetailLine key={`${it.label}-${i}`} label={it.label} hint={it.hint} amount={it.amount} />
+                      ))}
                     </ul>
                   </section>
                   <section className="dash-explain-detail__group">

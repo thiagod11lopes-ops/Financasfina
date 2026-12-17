@@ -230,6 +230,8 @@ export type ProjectionBreakdown = {
   income: number;
   /** Saídas do fluxo no mês (inclui variáveis e fixas já lançadas). */
   expenseFlow: number;
+  /** Saídas do fluxo agrupadas pela origem (conta fixa, variável, recorrente ou direto). */
+  expenseFlowItems: ProjectionDetailItem[];
   market: number;
   fuel: number;
   /** Saldo do painel = income − (expenseFlow + market + fuel). */
@@ -263,6 +265,38 @@ export function computeProjectionBreakdown(state: AppState, ym: string): Project
   const balance = income - (expenseFlow + market + fuel);
   const variableInFlow = sumVariableExpenseMovementsForMonth(state, ym);
 
+  // Saídas do fluxo agrupadas pela origem (conta fixa / variável / recorrente / lançamento direto).
+  const groupByMovementId = new Map<string, string>();
+  for (const x of state.fixedAccounts) {
+    if (x.linkedMovementId) groupByMovementId.set(x.linkedMovementId, `Fixa · ${x.name}`);
+  }
+  for (const acc of state.variableAccounts) {
+    for (const sp of acc.spends ?? []) {
+      if (sp.linkedMovementId) groupByMovementId.set(sp.linkedMovementId, `Variável · ${acc.name}`);
+    }
+  }
+  for (const acc of state.recurringAccounts) {
+    for (const sp of acc.spends ?? []) {
+      if (sp.linkedMovementId) groupByMovementId.set(sp.linkedMovementId, `Recorrente · ${acc.name}`);
+    }
+  }
+  const flowGroups = new Map<string, { amount: number; count: number }>();
+  for (const m of state.movements) {
+    if (m.kind !== "expense" || !isInMonth(m.date, ym)) continue;
+    const label = groupByMovementId.get(m.id) ?? "Saídas lançadas direto no fluxo";
+    const g = flowGroups.get(label) ?? { amount: 0, count: 0 };
+    g.amount += m.amount;
+    g.count += 1;
+    flowGroups.set(label, g);
+  }
+  const expenseFlowItems: ProjectionDetailItem[] = [...flowGroups.entries()]
+    .map(([label, g]) => ({
+      label,
+      amount: g.amount,
+      hint: `${g.count} lançamento${g.count === 1 ? "" : "s"}`,
+    }))
+    .sort((a, b) => b.amount - a.amount);
+
   const pendingFutureItems: ProjectionDetailItem[] = state.futureIncomes
     .filter((e) => !e.received && futureIncomeAmount(e) > 0)
     .map((e) => ({
@@ -287,6 +321,7 @@ export function computeProjectionBreakdown(state: AppState, ym: string): Project
   return {
     income,
     expenseFlow,
+    expenseFlowItems,
     market,
     fuel,
     balance,
