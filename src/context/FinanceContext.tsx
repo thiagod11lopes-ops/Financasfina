@@ -135,6 +135,8 @@ type FinanceContextValue = {
   bootstrapNewMonth: (ym: string) => void;
   addFutureIncome: (e: Omit<FutureIncomeEntry, "id" | "received" | "receivedAt" | "linkedMovementId">) => void;
   markFutureIncomeReceived: (id: string) => void;
+  /** Baixa uma entrada futura usando um lançamento de entrada já existente (sem criar outro). */
+  linkFutureIncomeToMovement: (futureId: string, movementId: string) => void;
   markFutureIncomePending: (id: string) => void;
   removeFutureIncome: (id: string) => void;
   addPatrimonyAsset: (a: Omit<PatrimonyAsset, "id">) => void;
@@ -1135,6 +1137,23 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const linkFutureIncomeToMovement = useCallback((futureId: string, movementId: string) => {
+    setState((s) => {
+      const entry = s.futureIncomes.find((x) => x.id === futureId);
+      if (!entry || entry.received) return s;
+      if (!s.movements.some((m) => m.id === movementId && m.kind === "income")) return s;
+      const today = new Date().toISOString().slice(0, 10);
+      return {
+        ...s,
+        futureIncomes: s.futureIncomes.map((x) =>
+          x.id === futureId
+            ? { ...x, received: true, receivedAt: today, linkedMovementId: movementId }
+            : x,
+        ),
+      };
+    });
+  }, []);
+
   const markFutureIncomePending = useCallback((id: string) => {
     setState((s) => {
       const entry = s.futureIncomes.find((x) => x.id === id);
@@ -1295,6 +1314,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       bootstrapNewMonth,
       addFutureIncome,
       markFutureIncomeReceived,
+      linkFutureIncomeToMovement,
       markFutureIncomePending,
       removeFutureIncome,
       addPatrimonyAsset,
@@ -1329,6 +1349,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       bootstrapNewMonth,
       addFutureIncome,
       markFutureIncomeReceived,
+      linkFutureIncomeToMovement,
       markFutureIncomePending,
       removeFutureIncome,
       addPatrimonyAsset,

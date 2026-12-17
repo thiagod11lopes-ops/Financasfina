@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom";
 import { useFinance } from "../context/FinanceContext";
 import { formatBRL, parseMoney } from "../utils/format";
-import { buildImportRows, rowMatchesExisting } from "../statementImport/matchMovements";
+import { buildImportRows, findPendingFutureIncome, rowMatchesExisting } from "../statementImport/matchMovements";
 import { STATEMENT_IMAGE_ACCEPT, isStatementImageFile } from "../statementImport/imageFile";
 import { parseStatementText } from "../statementImport/parseStatementText";
 import { runStatementOcr } from "../statementImport/runStatementOcr";
@@ -141,6 +141,7 @@ export function StatementImportModal({
     updateFixedAccount,
     addVariableSpend,
     addRecurringSpend,
+    linkFutureIncomeToMovement,
   } = useFinance();
   const fileInputId = useId();
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -367,6 +368,22 @@ export function StatementImportModal({
     );
   };
 
+  /** Linhas de entrada selecionadas que vão baixar uma entrada futura pendente (mesmo critério do lançamento). */
+  const futureBaixa = useMemo(() => {
+    const map = new Map<string, string>();
+    const used = new Set<string>();
+    for (const r of rows) {
+      if (!r.selected || r.alreadyLaunched || r.destination.kind !== "income" || !r.date) continue;
+      const amount = Math.abs(Number(r.amount));
+      if (!(amount > 0)) continue;
+      const id = findPendingFutureIncome(state, amount, r.title.trim(), r.date, used);
+      if (!id) continue;
+      used.add(id);
+      map.set(r.id, state.futureIncomes.find((e) => e.id === id)?.title?.trim() || "entrada futura");
+    }
+    return map;
+  }, [rows, state]);
+
   const selectedCount = rows.filter((r) => r.selected).length;
   const missingDateCount = rows.filter((r) => !r.date).length;
   const newCount = rows.filter((r) => r.date && !r.alreadyLaunched).length;
@@ -397,6 +414,7 @@ export function StatementImportModal({
     setImporting(true);
     let imported = 0;
     let skippedInvalid = 0;
+    const usedFuture = new Set<string>();
     try {
       for (const row of todo) {
         const amount = Math.abs(Number(row.amount));
@@ -427,7 +445,13 @@ export function StatementImportModal({
         }
 
         if (dest.kind === "income") {
-          addMovement({ kind: "income", amount, title, date });
+          const movementId = addMovement({ kind: "income", amount, title, date });
+          // Se é uma entrada que estava em «A receber», baixa-a para não contar duas vezes.
+          const futureId = findPendingFutureIncome(state, amount, title, date, usedFuture);
+          if (futureId) {
+            usedFuture.add(futureId);
+            linkFutureIncomeToMovement(futureId, movementId);
+          }
           imported += 1;
           continue;
         }
@@ -854,6 +878,12 @@ export function StatementImportModal({
                                 {row.destination.kind === "income"
                                   ? "Vai para o fluxo como entrada."
                                   : "Vai para o fluxo como saída."}
+                                {futureBaixa.get(row.id) ? (
+                                  <>
+                                    {" "}
+                                    <strong>Baixa «{futureBaixa.get(row.id)}» em A receber.</strong>
+                                  </>
+                                ) : null}
                               </p>
                             )}
                           </section>

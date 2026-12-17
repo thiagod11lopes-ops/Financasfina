@@ -6,6 +6,32 @@ function amountsEqual(a: number, b: number): boolean {
   return Math.abs(Math.abs(a) - Math.abs(b)) < 0.015;
 }
 
+/**
+ * Entrada futura pendente que corresponde a uma entrada do extrato: mesmo valor.
+ * Com vários candidatos, prefere o de descrição parecida e depois o de data prevista mais próxima.
+ * `usedIds` evita baixar a mesma entrada futura duas vezes na mesma importação.
+ */
+export function findPendingFutureIncome(
+  state: AppState,
+  amount: number,
+  title: string,
+  date: string,
+  usedIds: Set<string>,
+): string | undefined {
+  const candidates = state.futureIncomes.filter(
+    (e) => !e.received && !usedIds.has(e.id) && amountsEqual(e.amount, amount),
+  );
+  if (candidates.length === 0) return undefined;
+  const dist = (e: { expectedDate?: string }) => {
+    if (!e.expectedDate || !date) return Number.MAX_SAFE_INTEGER;
+    return Math.abs(new Date(e.expectedDate).getTime() - new Date(date).getTime());
+  };
+  const scored = candidates
+    .map((e) => ({ e, same: sameEstablishment(e.title, title) ? 0 : 1, d: dist(e) }))
+    .sort((a, b) => a.same - b.same || a.d - b.d);
+  return scored[0]!.e.id;
+}
+
 function amountKey(amount: number): string {
   return Math.abs(amount).toFixed(2);
 }
