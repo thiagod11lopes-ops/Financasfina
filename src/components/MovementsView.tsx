@@ -53,6 +53,24 @@ export function MovementsView() {
   /** Conta configurada do lançamento: "" = nenhuma (saída livre) ou `tipo:id`. */
   const [editAccount, setEditAccount] = useState("");
   const accountOptions = useMemo(() => buildExpenseAccountOptions(state), [state]);
+  /** Nome da conta configurada (Mercado, Combustível…) de cada saída vinculada, por id do lançamento. */
+  const accountNameByMovement = useMemo(() => {
+    const map = new Map<string, { name: string; kind: "fixed" | "variable" | "recurring" }>();
+    for (const a of state.fixedAccounts) {
+      if (a.linkedMovementId) map.set(a.linkedMovementId, { name: a.name, kind: "fixed" });
+    }
+    for (const a of state.variableAccounts) {
+      for (const sp of a.spends ?? []) {
+        if (sp.linkedMovementId) map.set(sp.linkedMovementId, { name: a.name, kind: "variable" });
+      }
+    }
+    for (const a of state.recurringAccounts) {
+      for (const sp of a.spends ?? []) {
+        if (sp.linkedMovementId) map.set(sp.linkedMovementId, { name: a.name, kind: "recurring" });
+      }
+    }
+    return map;
+  }, [state.fixedAccounts, state.variableAccounts, state.recurringAccounts]);
   const [users, setUsers] = useState<string[]>(() => loadUsers());
   // Checklist só visual (conferência pessoal): não altera nenhum dado financeiro.
   const [checkMode, setCheckMode] = useState<boolean>(() => loadCheckMode());
@@ -234,12 +252,24 @@ export function MovementsView() {
               <h4>{m.title}</h4>
               <small>
                 {formatShortDate(m.date)}
-                {m.nature ? (
+                {m.kind === "expense" && (accountNameByMovement.get(m.id) || m.nature) ? (
                   <>
                     {" · "}
-                    <span className={`badge ${m.nature}`}>
-                      {m.nature === "fixed" ? "fixa" : "variável"}
-                    </span>
+                    {(() => {
+                      const acc = accountNameByMovement.get(m.id);
+                      if (acc) {
+                        return (
+                          <span className={`badge ${acc.kind === "fixed" ? "fixed" : "variable"}`}>
+                            {acc.name}
+                          </span>
+                        );
+                      }
+                      return (
+                        <span className={`badge ${m.nature}`}>
+                          {m.nature === "fixed" ? "fixa" : "variável"}
+                        </span>
+                      );
+                    })()}
                   </>
                 ) : null}
                 {m.responsible ? <>{" · "}{m.responsible}</> : null}
