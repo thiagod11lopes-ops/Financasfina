@@ -735,10 +735,35 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const removeMovement = useCallback((id: string) => {
     forgetLocalEntity(id);
-    setState((s) => ({
-      ...s,
-      movements: s.movements.filter((x) => x.id !== id),
-    }));
+    setState((s) => {
+      // Desfaz também os vínculos, senão o lançamento "ressuscita" ao recarregar/sincronizar
+      // (reviveAppState recria o movimento de gastos/contas que apontam para ele).
+      const dropSpend = (sp: { linkedMovementId?: string }) => sp.linkedMovementId !== id;
+      return {
+        ...s,
+        movements: s.movements.filter((x) => x.id !== id),
+        variableAccounts: s.variableAccounts.map((acc) =>
+          (acc.spends ?? []).some((sp) => !dropSpend(sp))
+            ? { ...acc, spends: (acc.spends ?? []).filter(dropSpend) }
+            : acc,
+        ),
+        recurringAccounts: s.recurringAccounts.map((acc) =>
+          (acc.spends ?? []).some((sp) => !dropSpend(sp))
+            ? { ...acc, spends: (acc.spends ?? []).filter(dropSpend) }
+            : acc,
+        ),
+        fixedAccounts: s.fixedAccounts.map((acc) =>
+          acc.linkedMovementId === id
+            ? { ...acc, inFlow: false, linkedMovementId: undefined }
+            : acc,
+        ),
+        futureIncomes: s.futureIncomes.map((e) =>
+          e.linkedMovementId === id
+            ? { ...e, received: false, receivedAt: undefined, linkedMovementId: undefined }
+            : e,
+        ),
+      };
+    });
   }, []);
 
   const addFixedAccount = useCallback((a: Omit<FixedAccount, "id">) => {
@@ -1209,7 +1234,6 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           amount: Math.abs(prevBalance),
           title: "Saldo herdado (déficit mês anterior)",
           date: startDate,
-          nature: "variable",
         });
       }
 

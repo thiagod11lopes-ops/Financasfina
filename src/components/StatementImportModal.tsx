@@ -419,12 +419,8 @@ export function StatementImportModal({
             amount,
             title,
             date,
-            nature:
-              kind === "expense"
-                ? dest.kind === "fixed"
-                  ? "fixed"
-                  : "variable"
-                : undefined,
+            // Só marca "fixa" quando o destino é conta fixa; nos demais casos preserva a natureza atual.
+            ...(kind === "expense" && dest.kind === "fixed" ? { nature: "fixed" as const } : {}),
           });
           imported += 1;
           continue;
@@ -437,7 +433,8 @@ export function StatementImportModal({
         }
 
         if (dest.kind === "flow") {
-          addMovement({ kind: "expense", amount, title, date, nature: "variable" });
+          // Saída livre: sem natureza, para não ser tratada como gasto de teto na projeção.
+          addMovement({ kind: "expense", amount, title, date });
           imported += 1;
           continue;
         }

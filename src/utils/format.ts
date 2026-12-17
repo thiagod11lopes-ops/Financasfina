@@ -136,47 +136,68 @@ export function sumVariableBudgetLimitsTotal(state: AppState): number {
   return sum(state.variableAccounts) + sum(state.recurringAccounts);
 }
 
-/** Soma do teto ainda pendente no mês (teto - gastos variáveis já lançados no fluxo). */
+export type BudgetAccountStat = {
+  id: string;
+  name: string;
+  kind: "variable" | "recurring";
+  /** Teto mensal (0 = sem teto). */
+  budget: number;
+  /** Gasto do mês que realmente está no fluxo (lançamento vinculado existente). */
+  spent: number;
+  /** Parte do gasto devolvida ao saldo na projeção: min(gasto, teto). Sem teto = 0. */
+  refund: number;
+  /** Quanto ainda falta gastar do teto: max(0, teto − gasto). */
+  remaining: number;
+};
+
+/**
+ * Por conta variável/recorrente: teto, gasto do mês no fluxo, parcela devolvida e saldo do teto.
+ * Só conta gasto que tem lançamento de saída vinculado no mês (o que de fato saiu do saldo).
+ */
+export function computeVariableBudgetStats(state: AppState, ym: string): BudgetAccountStat[] {
+  if (!/^\d{4}-\d{2}$/.test(ym)) return [];
+  const expenseById = new Map<string, number>();
+  for (const m of state.movements) {
+    if (m.kind === "expense" && isInMonth(m.date, ym)) expenseById.set(m.id, m.amount);
+  }
+  const stat = (
+    acc: { id: string; name: string; budgetLimit?: number; spends?: { linkedMovementId?: string }[] },
+    kind: "variable" | "recurring",
+  ): BudgetAccountStat => {
+    const budget = acc.budgetLimit != null && acc.budgetLimit > 0 ? acc.budgetLimit : 0;
+    let spent = 0;
+    for (const sp of acc.spends ?? []) {
+      const mid = sp.linkedMovementId;
+      if (mid && expenseById.has(mid)) spent += expenseById.get(mid)!;
+    }
+    return {
+      id: acc.id,
+      name: acc.name,
+      kind,
+      budget,
+      spent,
+      refund: budget > 0 ? Math.min(spent, budget) : 0,
+      remaining: budget > 0 ? Math.max(0, budget - spent) : 0,
+    };
+  };
+  return [
+    ...state.variableAccounts.map((a) => stat(a, "variable")),
+    ...state.recurringAccounts.map((a) => stat(a, "recurring")),
+  ];
+}
+
+/** Soma do que ainda falta gastar dos tetos no mês (por conta: max(0, teto − gasto)). */
 export function sumVariableBudgetPendingForMonth(state: AppState, ym: string): number {
-  if (!/^\d{4}-\d{2}$/.test(ym)) return 0;
-  return state.variableAccounts.reduce((acc, v) => {
-    const lim = v.budgetLimit;
-    if (lim == null || lim <= 0) return acc;
-    const spent = (v.spends ?? []).reduce((s, sp) => {
-      if (!isInMonth(sp.date, ym)) return s;
-      if (sp.amount <= 0) return s;
-      return s + sp.amount;
-    }, 0);
-    const pending = lim - spent;
-    return acc + (pending > 0 ? pending : 0);
-  }, 0);
+  return computeVariableBudgetStats(state, ym).reduce((a, s) => a + s.remaining, 0);
 }
 
 /**
- * Soma das saídas no fluxo do mês `ym` que correspondem a gastos de **contas variáveis**:
- * `nature === "variable"` ou movimento referenciado por `VariableSpend.linkedMovementId` naquele mês.
- * Na projeção de saldo esses valores são **devolvidos** ao saldo base (só entram os tetos), para não
- * somar com os gastos reais já debitados no painel (evita duplicar).
+ * Parcela dos gastos de contas variáveis/recorrentes devolvida ao saldo na projeção:
+ * por conta, min(gasto, teto). O excedente acima do teto fica descontado e gastos sem teto
+ * ou lançados direto no fluxo (sem conta) nunca são devolvidos.
  */
 export function sumVariableExpenseMovementsForMonth(state: AppState, ym: string): number {
-  if (!/^\d{4}-\d{2}$/.test(ym)) return 0;
-  const movementIdsFromVariableSpends = new Set<string>();
-  for (const acc of [...state.variableAccounts, ...state.recurringAccounts]) {
-    for (const sp of acc.spends ?? []) {
-      if (!isInMonth(sp.date, ym)) continue;
-      const mid = sp.linkedMovementId;
-      if (typeof mid === "string" && mid) movementIdsFromVariableSpends.add(mid);
-    }
-  }
-  let sum = 0;
-  for (const m of state.movements) {
-    if (!isInMonth(m.date, ym)) continue;
-    if (m.kind !== "expense") continue;
-    if (m.nature === "variable" || movementIdsFromVariableSpends.has(m.id)) {
-      sum += m.amount;
-    }
-  }
-  return sum;
+  return computeVariableBudgetStats(state, ym).reduce((a, s) => a + s.refund, 0);
 }
 
 function projectedMonthBalanceShared(state: AppState, ym: string) {
@@ -296,28 +317,19 @@ export function computeProjectionBreakdown(state: AppState, ym: string): Project
     for (const sp of acc.spends ?? []) linkSpend(sp, `Recorrente · ${acc.name}`);
   }
 
-  // Mesmos lançamentos que compõem `variableInFlow`, agrupados por conta (mercado, combustível…).
-  const spendMovementIds = new Set<string>();
-  for (const acc of [...state.variableAccounts, ...state.recurringAccounts]) {
-    for (const sp of acc.spends ?? []) {
-      if (isInMonth(sp.date, ym) && sp.linkedMovementId) spendMovementIds.add(sp.linkedMovementId);
-    }
-  }
-  const variableGroups = new Map<string, { amount: number; count: number }>();
-  for (const m of state.movements) {
-    if (!isInMonth(m.date, ym) || m.kind !== "expense") continue;
-    if (!(m.nature === "variable" || spendMovementIds.has(m.id))) continue;
-    const label = groupByMovementId.get(m.id) ?? "Variável · sem conta vinculada";
-    const g = variableGroups.get(label) ?? { amount: 0, count: 0 };
-    g.amount += m.amount;
-    g.count += 1;
-    variableGroups.set(label, g);
-  }
-  const variableInFlowItems: ProjectionDetailItem[] = [...variableGroups.entries()]
-    .map(([label, g]) => ({
-      label,
-      amount: g.amount,
-      hint: `${g.count} lançamento${g.count === 1 ? "" : "s"}`,
+  // Parcela devolvida ao saldo, por conta (mercado, combustível…): min(gasto, teto).
+  const budgetStats = computeVariableBudgetStats(state, ym);
+  const variableInFlowItems: ProjectionDetailItem[] = budgetStats
+    .filter((s) => s.spent > 0)
+    .map((s) => ({
+      label: `${s.kind === "variable" ? "Variável" : "Recorrente"} · ${s.name}`,
+      amount: s.refund,
+      hint:
+        s.budget <= 0
+          ? `gasto ${formatBRL(s.spent)}, sem teto: não é devolvido`
+          : s.spent > s.budget
+            ? `gasto ${formatBRL(s.spent)} passou do teto ${formatBRL(s.budget)}: devolve só o teto`
+            : `gasto ${formatBRL(s.spent)} de teto ${formatBRL(s.budget)}`,
     }))
     .sort((a, b) => b.amount - a.amount);
   const flowGroups = new Map<string, { amount: number; count: number }>();
@@ -351,21 +363,13 @@ export function computeProjectionBreakdown(state: AppState, ym: string): Project
     .map((x) => ({ label: x.name, amount: x.monthlyAmount }));
   const fixedPendingTotal = fixedPendingItems.reduce((a, i) => a + i.amount, 0);
 
-  const spentInMonth = (spends: { date: string; amount: number }[] | undefined) =>
-    (spends ?? []).reduce((s, sp) => (isInMonth(sp.date, ym) ? s + sp.amount : s), 0);
-  const budgetItems: ProjectionDetailItem[] = [
-    ...state.variableAccounts.map((v) => ({
-      label: v.name,
-      amount: v.budgetLimit ?? 0,
-      hint: `variável · já gasto ${formatBRL(spentInMonth(v.spends))}`,
-    })),
-    ...state.recurringAccounts.map((v) => ({
-      label: v.name,
-      amount: v.budgetLimit ?? 0,
-      hint: `recorrente · já gasto ${formatBRL(spentInMonth(v.spends))}`,
-    })),
-  ].filter((i) => i.amount > 0);
-  const budgetTotal = budgetItems.reduce((a, i) => a + i.amount, 0);
+  const budgetItems: ProjectionDetailItem[] = budgetStats
+    .filter((s) => s.budget > 0)
+    .map((s) => ({
+      label: s.name,
+      amount: s.budget,
+      hint: `${s.kind === "variable" ? "variável" : "recorrente"} · já gasto ${formatBRL(s.spent)}`,
+    }));  const budgetTotal = budgetItems.reduce((a, i) => a + i.amount, 0);
 
   const total = balance + variableInFlow + pendingFutureTotal - fixedPendingTotal - budgetTotal;
   return {
