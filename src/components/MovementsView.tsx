@@ -141,6 +141,17 @@ export function MovementsView() {
     });
   }, [sorted, kindFilter, search]);
 
+  const searchTotals = useMemo(() => {
+    let income = 0;
+    let expense = 0;
+    for (const m of filtered) {
+      if (m.kind === "income") income += m.amount;
+      else expense += m.amount;
+    }
+    return { income, expense, net: income - expense };
+  }, [filtered]);
+  const showSearchTotal = search.trim().length > 0 && filtered.length > 0;
+
   const hasAny = sorted.length > 0;
   const emptyBecauseFilter = hasAny && filtered.length === 0;
 
@@ -243,7 +254,8 @@ export function MovementsView() {
       ) : emptyBecauseFilter ? (
         <p className="empty">Nenhum lançamento corresponde aos filtros.</p>
       ) : (
-        filtered.map((m) => (
+        <>
+        {filtered.map((m) => (
           <div
             key={m.id}
             className={`list-item${checkMode && checkedIds.has(m.id) ? " is-checked" : ""}`}
@@ -309,7 +321,36 @@ export function MovementsView() {
               </button>
             </div>
           </div>
-        ))
+        ))}
+        {showSearchTotal ? (
+          <div className="history-search-total" role="status" aria-live="polite">
+            <div className="history-search-total-title">
+              Total localizado ({filtered.length} {filtered.length === 1 ? "lançamento" : "lançamentos"})
+            </div>
+            {searchTotals.income > 0 ? (
+              <div className="history-search-total-row">
+                <span>Entradas</span>
+                <strong className="amount income">+{formatBRL(searchTotals.income)}</strong>
+              </div>
+            ) : null}
+            {searchTotals.expense > 0 ? (
+              <div className="history-search-total-row">
+                <span>Saídas</span>
+                <strong className="amount expense">−{formatBRL(searchTotals.expense)}</strong>
+              </div>
+            ) : null}
+            {searchTotals.income > 0 && searchTotals.expense > 0 ? (
+              <div className="history-search-total-row history-search-total-row--net">
+                <span>Saldo</span>
+                <strong>
+                  {searchTotals.net < 0 ? "−" : ""}
+                  {formatBRL(Math.abs(searchTotals.net))}
+                </strong>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+        </>
       )}
 
       {editing ? (

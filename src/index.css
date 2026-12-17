@@ -6459,3 +6459,34 @@ textarea {
 .modal-panel.dash-balance-income-modal {
   max-height: none;
 }
+
+/* Total do que foi localizado na busca do histórico */
+.history-search-total {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(30, 41, 59, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.history-search-total-title {
+  font-size: 0.78rem;
+  color: var(--muted, #94a3b8);
+}
+
+.history-search-total-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 0.9rem;
+}
+
+.history-search-total-row--net {
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+  font-size: 1rem;
+}
