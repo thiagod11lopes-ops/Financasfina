@@ -7,6 +7,27 @@ import { USERS_ALL_OPTION, USERS_SYNC_EVENT, loadUsers } from "../users";
 
 type KindFilter = "all" | MovementKind;
 
+const CHECK_MODE_KEY = "financas.history.checkMode";
+const CHECKED_IDS_KEY = "financas.history.checkedIds";
+
+function loadCheckMode(): boolean {
+  try {
+    return localStorage.getItem(CHECK_MODE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function loadCheckedIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem(CHECKED_IDS_KEY);
+    const arr = raw ? (JSON.parse(raw) as unknown) : [];
+    return new Set(Array.isArray(arr) ? arr.filter((x): x is string => typeof x === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
 function matchesSearchQuery(title: string, dateIso: string, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
@@ -28,6 +49,33 @@ export function MovementsView() {
   const [editNature, setEditNature] = useState<ExpenseNature | "">("");
   const [editResponsible, setEditResponsible] = useState(USERS_ALL_OPTION);
   const [users, setUsers] = useState<string[]>(() => loadUsers());
+  // Checklist só visual (conferência pessoal): não altera nenhum dado financeiro.
+  const [checkMode, setCheckMode] = useState<boolean>(() => loadCheckMode());
+  const [checkedIds, setCheckedIds] = useState<Set<string>>(() => loadCheckedIds());
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CHECK_MODE_KEY, checkMode ? "1" : "0");
+    } catch {
+      /* sem armazenamento: o controle só vale nesta sessão */
+    }
+  }, [checkMode]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CHECKED_IDS_KEY, JSON.stringify([...checkedIds]));
+    } catch {
+      /* idem */
+    }
+  }, [checkedIds]);
+
+  const toggleChecked = (id: string) =>
+    setCheckedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   useEffect(() => {
     const sync = () => setUsers(loadUsers());
@@ -122,6 +170,7 @@ export function MovementsView() {
               Saída
             </button>
           </div>
+          <div className="history-search-row">
           <label className="history-search">
             <IconSearch aria-hidden />
             <input
@@ -134,6 +183,26 @@ export function MovementsView() {
               autoComplete="off"
             />
           </label>
+          <div className="history-check-control">
+            <label className="history-check-toggle">
+              <input
+                type="checkbox"
+                checked={checkMode}
+                onChange={(e) => setCheckMode(e.target.checked)}
+              />
+              <span>Conferir</span>
+            </label>
+            {checkMode && checkedIds.size > 0 ? (
+              <button
+                type="button"
+                className="btn btn-ghost history-check-clear"
+                onClick={() => setCheckedIds(new Set())}
+              >
+                Limpar marcas ({checkedIds.size})
+              </button>
+            ) : null}
+          </div>
+          </div>
         </div>
       ) : null}
       {!hasAny ? (
@@ -142,7 +211,10 @@ export function MovementsView() {
         <p className="empty">Nenhum lançamento corresponde aos filtros.</p>
       ) : (
         filtered.map((m) => (
-          <div key={m.id} className="list-item">
+          <div
+            key={m.id}
+            className={`list-item${checkMode && checkedIds.has(m.id) ? " is-checked" : ""}`}
+          >
             <div className="list-item-meta">
               <h4>{m.title}</h4>
               <small>
@@ -163,6 +235,15 @@ export function MovementsView() {
                 {m.kind === "expense" ? "−" : "+"}
                 {formatBRL(m.amount)}
               </div>
+              {checkMode ? (
+                <input
+                  type="checkbox"
+                  className="history-row-check"
+                  checked={checkedIds.has(m.id)}
+                  onChange={() => toggleChecked(m.id)}
+                  aria-label={`Marcar como conferido: ${m.title}`}
+                />
+              ) : null}
               <button
                 type="button"
                 className="icon-btn icon-btn--ghost"
