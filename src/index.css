@@ -6430,3 +6430,32 @@ textarea {
   font-weight: 400;
   color: var(--text-muted);
 }
+
+/* Modal «Editar lançamento»: formulário rolável e botões sempre visíveis. */
+.movement-edit-modal .movement-edit-form {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+
+.movement-edit-modal .movement-edit-actions {
+  position: sticky;
+  bottom: -18px;
+  margin: 4px -18px -18px;
+  padding: 12px 18px 18px;
+  background: linear-gradient(180deg, rgba(3, 7, 18, 0), rgba(3, 7, 18, 0.96) 28%);
+}
+
+/* Modal de lançar entrada/gasto: se não couber na tela, a página do modal rola. */
+.dash-balance-backdrop {
+  overflow-y: auto;
+  touch-action: pan-y;
+  align-items: safe center;
+}
+
+.modal-panel.dash-balance-income-modal {
+  max-height: none;
+}
