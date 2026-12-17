@@ -91,6 +91,41 @@ function DateField({
   );
 }
 
+/** Campo de valor com rascunho local: permite apagar/trocar qualquer dígito (inclusive o primeiro). */
+function AmountField({
+  id,
+  value,
+  disabled,
+  onCommit,
+}: {
+  id: string;
+  value: number;
+  disabled?: boolean;
+  onCommit: (n: number) => void;
+}) {
+  const [draft, setDraft] = useState(() => String(value).replace(".", ","));
+  useEffect(() => {
+    // Só ressincroniza se o valor externo mudou de fato em relação ao que está digitado.
+    setDraft((d) => (parseMoney(d) === value ? d : String(value).replace(".", ",")));
+  }, [value]);
+  return (
+    <input
+      id={id}
+      className="input statement-import-amount"
+      inputMode="decimal"
+      value={draft}
+      disabled={disabled}
+      aria-invalid={!(parseMoney(draft) > 0)}
+      onChange={(e) => {
+        const v = e.target.value.replace(/[^\d.,]/g, "");
+        setDraft(v);
+        const n = parseMoney(v);
+        if (n > 0) onCommit(n);
+      }}
+    />
+  );
+}
+
 export function StatementImportModal({
   open,
   onClose,
@@ -718,16 +753,11 @@ export function StatementImportModal({
                               </div>
                               <div className="statement-import-field">
                                 <label htmlFor={amountId}>Valor (R$)</label>
-                                <input
+                                <AmountField
                                   id={amountId}
-                                  className="input statement-import-amount"
-                                  inputMode="decimal"
-                                  value={String(row.amount).replace(".", ",")}
+                                  value={row.amount}
                                   disabled={importing}
-                                  onChange={(e) => {
-                                    const n = parseMoney(e.target.value);
-                                    if (n > 0) patchRow(row.id, { amount: n });
-                                  }}
+                                  onCommit={(n) => patchRow(row.id, { amount: n })}
                                 />
                               </div>
                             </div>
