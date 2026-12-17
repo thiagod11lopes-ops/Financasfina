@@ -91,15 +91,6 @@ function DateField({
   );
 }
 
-/** Ordem inicial da lista: sem data → novos → já lançados. Fixa depois, para as linhas não saltarem ao editar. */
-function sortRowsInitial(list: StatementImportRow[]): StatementImportRow[] {
-  return [...list].sort((a, b) => {
-    if (!a.date !== !b.date) return a.date ? 1 : -1;
-    if (a.alreadyLaunched !== b.alreadyLaunched) return a.alreadyLaunched ? 1 : -1;
-    return a.date < b.date ? 1 : a.date > b.date ? -1 : 0;
-  });
-}
-
 export function StatementImportModal({
   open,
   onClose,
@@ -191,7 +182,8 @@ export function StatementImportModal({
         return false;
       }
       const built = buildImportRows(parsed, state);
-      setRows(sortRowsInitial(built));
+      // Mantém a mesma ordem do print (de cima para baixo).
+      setRows(built);
       setStatus("ready");
       setShowRaw(false);
       const noDate = built.filter((r) => !r.date).length;

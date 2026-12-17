@@ -455,7 +455,8 @@ export function parseStatementText(
   // 1) Formato app (descrição / valor em linhas separadas)
   const appParsed = parseAppStatementLines(rawLines, fallbackYear);
   if (appParsed.length > 0) {
-    return appParsed.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    // Mantém a ordem do print (de cima para baixo).
+    return appParsed;
   }
 
   // 2) Formato clássico (data+valor na mesma linha)
@@ -528,7 +529,8 @@ export function parseStatementText(
     }
   }
 
-  return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  // Mantém a ordem do print (de cima para baixo).
+  return out;
 }
 
 /** Conta quantos lançamentos um texto OCR renderia (para escolher a melhor passagem). */
